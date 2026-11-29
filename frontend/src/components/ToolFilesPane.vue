@@ -111,7 +111,6 @@ async function load(p) {
   }
 }
 
-function refresh() { load(path.value) }
 function go() { load(pathInput.value.trim()) }
 function goUp() { if (parent.value) load(parent.value) }
 

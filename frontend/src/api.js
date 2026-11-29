@@ -30,12 +30,10 @@ function attachToken(config) {
   config.headers = config.headers || {}
   // 调用方显式指定 X-Graw-Node 时优先：工具浮窗里的「文件管理」固定绑定创建时
   // 选择的节点，不能跟随当前聚焦窗口的请求级节点。未指定时才用全局请求级节点。
-  let explicit = ''
-  if (typeof config.headers.get === 'function') {
-    explicit = config.headers.get('X-Graw-Node') || ''
-  } else {
-    explicit = config.headers['X-Graw-Node'] || ''
-  }
+  // 兼容 AxiosHeaders（有 get 方法）与普通对象两种写法
+  const explicit = typeof config.headers.get === 'function'
+    ? config.headers.get('X-Graw-Node') || ''
+    : config.headers['X-Graw-Node'] || ''
   const node = String(explicit || '').trim() || getRequestNode()
   if (node) {
     config.headers['X-Graw-Node'] = node

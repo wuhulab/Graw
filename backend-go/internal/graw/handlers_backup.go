@@ -780,16 +780,27 @@ func backupCronCommand(source, target, safe string, keepDays int) (string, error
 			protectionPowerShellQuote(parent) + ` ` + protectionPowerShellQuote(base) + cleanup + `"`, nil
 	}
 	quotedTarget := shellQuote(target)
-	// $(date ...) 必须留在单引号外，否则 shell 不会展开命令替换，每次计划备份都会
-	// 覆盖同一个字面量文件名；目录与文件名前缀仍单独 shellQuote，避免路径注入。
-	cmd := "mkdir -p " + quotedTarget + " && tar -czf " +
-		shellQuote(target+"/"+safe+"_") + "$(date +\\%Y\\%m\\%d_\\%H\\%M\\%S).tar.gz" +
+	// $(date ...) 不能放进单引号，否则 shell 不会展开命令替换，每次计划备份都会
+	// 覆盖同一个字面量文件名；归档文件名整体放在双引号内，路径前缀按双引号规则
+	// 转义，既让 $(date ...) 正常展开，又避免路径里的 $、反引号、双引号被解释。
+	archive := `"` + shellEscapeDouble(target+"/"+safe+"_") +
+		`$(date +\%Y\%m\%d_\%H\%M\%S).tar.gz"`
+	cmd := "mkdir -p " + quotedTarget + " && tar -czf " + archive +
 		" -C " + shellQuote(parent) + " -- " + shellQuote(base)
 	if keepDays > 0 {
 		cmd += " && find " + quotedTarget + " -name " + shellQuote(safe+"_*") +
 			" -mtime +" + itoa(keepDays) + " -delete"
 	}
 	return cmd, nil
+}
+
+// shellEscapeDouble 转义 POSIX 双引号字符串内仍会被解释的字符（\、"、`、$）。
+// 计划备份文件名需要在双引号内拼接 $(date ...)，故只转义路径部分，保留日期表达式。
+func shellEscapeDouble(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, "`", "\\`")
+	s = strings.ReplaceAll(s, `"`, `\"`)
+	return strings.ReplaceAll(s, "$", `\$`)
 }
 
 // powershellEscapeDouble 转义 PowerShell 双引号字符串里的特殊字符（反引号、$、"）。
