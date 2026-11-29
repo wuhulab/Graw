@@ -22,7 +22,47 @@ import (
 // 容器部署下文件管理操作的是宿主机视角（如 /opt/graw/data），只比对容器内
 // 路径会让 secret.key / users.json 可经文件模块读取。
 func forbiddenDataPath(view string) bool {
-	return pathInDataDir(view)
+	return dataDirGuardMatch(view)
+}
+
+// dataDirGuardMatch 是 data 目录防护的统一判定：先按字符串比对，再解析符号链接后比对。
+// Why：日志/网站统计等接口允许用户指定日志路径，攻击者可构造指向 data 目录的软链
+// （如 /tmp/log -> <data>），仅比对未解析的路径会放行，进而读取 secret.key 伪造管理员令牌。
+// 远程节点的路径不在本机文件系统上，不能做本地 realpath，保持原有字符串语义。
+func dataDirGuardMatch(view string) bool {
+	view = strings.TrimSpace(view)
+	if view == "" {
+		return false
+	}
+	if pathInDataDir(view) {
+		return true
+	}
+	if remoteActive() {
+		return false
+	}
+	resolved := resolveExistingSymlinks(view)
+	if pathInDataDir(resolved) {
+		return true
+	}
+	// data 目录本身也可能是软链：解析后与各视角的 data 变体再比一次。
+	norm := func(s string) string {
+		s = filepath.ToSlash(filepath.Clean(s))
+		if isWindows() {
+			s = strings.ToLower(s)
+		}
+		return s
+	}
+	nr := norm(resolved)
+	for _, base := range dataPathVariants() {
+		nb := norm(resolveExistingSymlinks(base))
+		if nb == "" {
+			continue
+		}
+		if nr == nb || strings.HasPrefix(nr, strings.TrimRight(nb, "/")+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // safeUserPath 规范化用户提交的宿主机视角路径并拦截面板数据目录。
@@ -185,7 +225,10 @@ func filesListHandler(w http.ResponseWriter, r *http.Request) error {
 	trashReal := pathOrFileClean(HostPath(TrashRoot()))
 	for _, en := range entries {
 		fullView := HostPathJoin(sp, en.Name)
-		if pathOrFileClean(fullView) == trashReal {
+		// 两侧都必须换算成进程可见路径再比较：容器部署下回收站视角路径是
+		// /var/lib/graw-trash，实际位于 /host/var/lib/graw-trash，直接比视角路径
+		// 会让回收站目录出现在普通文件列表里。
+		if pathOrFileClean(HostPath(fullView)) == trashReal {
 			continue
 		}
 		items = append(items, map[string]any{
@@ -574,6 +617,16 @@ func filesCompressHandler(w http.ResponseWriter, r *http.Request) error {
 }
 
 func createArchive(archive string, paths []string, format string) error {
+	// 压缩包不能写进被压缩目录：os.Create 先截断目标文件，随后 Walk 会把这个
+	// 正在增长的压缩包也读进去，可能形成自我包含并迅速写满磁盘。
+	for _, p := range paths {
+		if pathOrFileClean(p) == pathOrFileClean(archive) {
+			return NewHTTPError(400, "压缩包路径不能与待压缩文件相同")
+		}
+		if st, err := os.Stat(p); err == nil && st.IsDir() && hostPathContains(p, archive) {
+			return NewHTTPError(400, "压缩包不能保存到被压缩的目录内")
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(archive), 0o755); err != nil {
 		return err
 	}
@@ -879,6 +932,18 @@ func extractTar(archive, dest string) error {
 
 // remoteCreateArchive 在裸 SSH 节点上用系统 tar/zip 生成压缩包。
 func remoteCreateArchive(archive string, paths []string, format string) error {
+	// 与本地 createArchive 同样的自包含防护：远端 tar/zip 读取目录时若把
+	// 正在写入的压缩包也包含进去，会让归档无限增长直至写满节点磁盘。
+	archiveClean := path.Clean(archive)
+	for _, p := range paths {
+		pClean := path.Clean(p)
+		if pClean == archiveClean {
+			return NewHTTPError(400, "压缩包路径不能与待压缩文件相同")
+		}
+		if strings.HasPrefix(archiveClean, strings.TrimRight(pClean, "/")+"/") && HostIsDir(p) {
+			return NewHTTPError(400, "压缩包不能保存到被压缩的目录内")
+		}
+	}
 	if err := HostMkdirAll(HostDir(archive), 0o755); err != nil {
 		return err
 	}

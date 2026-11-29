@@ -157,8 +157,8 @@ func authenticateAPIKey(r *http.Request, token string, failClosedOnDefault bool)
 	if err != nil || owner == nil {
 		return nil, NewHTTPError(401, "API Key 所属用户不存在")
 	}
-	if failClosedOnDefault && IsDefaultPassword(owner.PasswordHash()) {
-		return nil, NewHTTPError(403, "必须修改默认密码后才能使用面板 API")
+	if failClosedOnDefault && NeedsPasswordChange(owner) {
+		return nil, NewHTTPError(403, "必须先修改密码后才能使用面板 API")
 	}
 	// 浅拷贝，避免把内部字段写回用户缓存（GetUser 每次返回新 map，这里再保险一次）。
 	u := User{}

@@ -177,10 +177,41 @@ func nsValidateConn(conn map[string]any, isCreate bool) *HTTPError {
 	return nil
 }
 
-// nsValidatePath 拒绝控制字符/换行（FTP 命令与 smbclient 命令串的注入源）。
+// nsPathDecodeRounds 是逻辑路径的最大解码层数：覆盖 %2e%2e 与 %252e%252e。
+// 更深的编码没有常见服务端会继续解码，限制层数避免无意义的 CPU 开销。
+const nsPathDecodeRounds = 3
+
+// nsValidatePath 校验用户提交的逻辑路径（相对连接 base 的路径）。
+//
+// 除控制字符（FTP/smbclient 命令串注入源）外，必须拒绝上级目录段：
+// WebDAV/S3/SMB/FTP 服务端会先解码再规范化路径，%2e%2e 与 %252e%252e 最终都
+// 等同于 ..，可让面板携带连接凭据读写 base/共享/桶之外的目录。
+// 反斜杠在 SMB/Windows 侧同样是分隔符，先统一成 / 再按段判定。
 func nsValidatePath(p string) error {
 	if nsCtrlRe.MatchString(p) {
 		return NewHTTPError(400, "路径包含非法字符")
+	}
+	decoded := p
+	for i := 0; i < nsPathDecodeRounds; i++ {
+		next, err := url.PathUnescape(decoded)
+		if err != nil {
+			// 非法百分号编码直接拒绝：不同适配器对坏编码处理不一致，
+			// 放行会让校验路径与实际请求路径产生偏差。
+			return NewHTTPError(400, "路径编码非法")
+		}
+		if next == decoded {
+			break
+		}
+		decoded = next
+		if nsCtrlRe.MatchString(decoded) {
+			return NewHTTPError(400, "路径包含非法字符")
+		}
+	}
+	for _, seg := range strings.Split(strings.ReplaceAll(decoded, "\\", "/"), "/") {
+		// Windows/SMB 会忽略段尾空格，"?.. " 仍可能被当作上级目录。
+		if strings.TrimRight(seg, " ") == ".." {
+			return NewHTTPError(400, "路径不能包含上级目录")
+		}
 	}
 	return nil
 }

@@ -858,7 +858,7 @@ func tamperScan(site map[string]any) []map[string]any {
 func tamperWS(w http.ResponseWriter, r *http.Request) {
 	u := AuthenticateWS(r)
 	// 与 HTTP 路由一致：默认密码账号必须先改密；否则可绕过强制改密订阅告警。
-	if u == nil || IsDefaultPassword(u.PasswordHash()) || !HasPerm(u, "tamper") {
+	if u == nil || NeedsPasswordChange(u) || !HasPerm(u, "tamper") {
 		WriteJSON(w, 403, map[string]any{"detail": "无权限"})
 		return
 	}
@@ -872,30 +872,38 @@ func tamperWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.Close()
+	// 读循环必须放到独立协程：原实现把阻塞的 ReadMessage 放在 select 之后，
+	// ticker.C 在客户端不发消息时永远不会被选中，既推不出告警状态，也无法
+	// 复检会话。这里用 done 通知主循环退出。
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}()
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
-	lastCheck := time.Now()
 	for {
 		select {
+		case <-done:
+			return
 		case <-ticker.C:
 			// 周期性复检会话：改密 / 踢出后主动断开长连接。
-			if time.Since(lastCheck) > 30*time.Second {
-				lastCheck = time.Now()
-				if !WSStillValid(token) {
-					return
-				}
+			if !WSStillValid(token) {
+				return
 			}
 			data := loadTamper()
-			_ = conn.WriteText(mustJSON(map[string]any{
+			if err := conn.WriteText(mustJSON(map[string]any{
 				"type": "tamper", "data": map[string]any{
 					"enabled": boolOf(data["enabled"]),
 					"sites":   len(tamperSites(data)),
 				},
-			}))
-		default:
-		}
-		if _, _, err := conn.ReadMessage(); err != nil {
-			return
+			})); err != nil {
+				return
+			}
 		}
 	}
 }

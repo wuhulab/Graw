@@ -194,13 +194,17 @@ func cronExport() map[string]any {
 func cronImport(tasks []map[string]any, scripts []map[string]any) (int, int, error) {
 	existing := loadCronTasks()
 	byName := map[string]map[string]any{}
-	// managedCommands 记录导入前面板任务占用的命令行：重写 crontab 时只替换这些行，
-	// 手工添加的调度行必须原样保留（否则一次导入就会清掉用户自建任务）。
-	managedCommands := map[string]bool{}
+	// oldLines 记录导入前面板任务占用的调度行（调度+命令+启用状态）。
+	// 重写 crontab 时只移除这些行，手工添加的调度行必须原样保留，
+	// 否则一次导入就会清掉用户自建任务。
+	oldLines := []map[string]any{}
 	for _, t := range existing {
 		byName[str(t["name"])] = t
 		if cmd := str(t["command"]); cmd != "" {
-			managedCommands[cmd] = true
+			oldLines = append(oldLines, map[string]any{
+				"schedule": str(t["schedule"]), "command": cmd,
+				"enabled": boolOfDefault(t["enabled"], true),
+			})
 		}
 	}
 	taskCount := 0
@@ -228,7 +232,7 @@ func cronImport(tasks []map[string]any, scripts []map[string]any) (int, int, err
 		}
 		nt := map[string]any{
 			"id": "task_" + randomHex(8), "name": name, "schedule": schedule,
-			"command": command, "enabled": boolOf(t["enabled"]),
+			"command": command, "enabled": boolOfDefault(t["enabled"], true),
 			"task_type": str(t["task_type"]), "content": str(t["content"]),
 			"group": defaultString(str(t["group"]), "默认"), "alert": boolOf(t["alert"]),
 			"timeout":    normalizeCronTimeout(intOf(t["timeout"])),
@@ -276,22 +280,32 @@ func cronImport(tasks []map[string]any, scripts []map[string]any) (int, int, err
 			}
 		}
 	} else {
-		// 以当前 crontab 为基础：先保留不属于面板任务的手工调度行，
-		// 再追加面板里已启用的任务，避免导入把用户自建任务整体抹掉。
+		// 以当前 crontab 为基础：先按「旧调度+旧命令」移除面板任务自己的行，
+		// 再追加面板里已启用的任务，避免导入把用户自建的调度行整体抹掉。
 		current, preserved := listLinuxCron()
-		crons := make([]map[string]any, 0, len(current)+len(existing))
-		for _, c := range current {
-			if managedCommands[str(c["command"])] {
-				continue
+		crons := current
+		for _, old := range oldLines {
+			schedule, command := str(old["schedule"]), str(old["command"])
+			if boolOf(old["enabled"]) {
+				// 启用任务可能被手工改过调度：允许按命令回退删除一条旧行。
+				crons = removeOneCronLine(crons, schedule, command, true)
+			} else {
+				// 停用任务不在 crontab 中；只清理完全一致的历史残留，绝不按命令回退。
+				crons = removeExactCronLine(crons, schedule, command)
 			}
-			crons = append(crons, c)
 		}
 		for _, t := range existing {
-			if boolOf(t["enabled"]) {
-				crons = append(crons, map[string]any{
-					"schedule": str(t["schedule"]), "command": str(t["command"]), "enabled": true,
-				})
+			if !boolOf(t["enabled"]) {
+				continue
 			}
+			schedule, command := str(t["schedule"]), str(t["command"])
+			// 已有完全一致的调度行（例如手工添加）时不再追加，避免重复执行。
+			if command == "" || cronLineExists(crons, schedule, command) {
+				continue
+			}
+			crons = append(crons, map[string]any{
+				"schedule": schedule, "command": command, "enabled": true,
+			})
 		}
 		if err := rewriteLinuxCron(crons, preserved); err != nil {
 			return taskCount, scriptCount, err

@@ -144,6 +144,66 @@ func rewriteLinuxCron(tasks []map[string]any, preserved []string) error {
 	return nil
 }
 
+// removeOneCronLine 从 listLinuxCron 解析出的调度行里移除一条属于指定任务的记录。
+// 优先按「调度 + 命令」精确匹配，避免多个任务共用同一命令时删错别人的调度行；
+// 只有确实找不到精确行、且任务原本处于启用状态时，才退回匹配第一条同命令记录，
+// 兼容历史上手工改过调度表达式的情况。任务原本停用时 crontab 里不应有它的行，
+// 直接原样返回，防止「编辑一个停用任务」把另一条同命令的启用任务删掉。
+func removeOneCronLine(crons []map[string]any, schedule, command string, wasEnabled bool) []map[string]any {
+	if !wasEnabled || command == "" {
+		return crons
+	}
+	exact := false
+	for _, c := range crons {
+		if str(c["command"]) == command && str(c["schedule"]) == schedule {
+			exact = true
+			break
+		}
+	}
+	kept := make([]map[string]any, 0, len(crons))
+	removed := false
+	for _, c := range crons {
+		if !removed && str(c["command"]) == command &&
+			(!exact || str(c["schedule"]) == schedule) {
+			removed = true
+			continue
+		}
+		kept = append(kept, c)
+	}
+	return kept
+}
+
+// removeExactCronLine 只移除「调度 + 命令」完全一致的一条记录，不做按命令回退。
+// 用于「新命令可能已存在历史行」的场景：找不到精确行时必须保持原样，
+// 否则回退逻辑会删掉其它任务恰好共用同一命令的调度行。
+func removeExactCronLine(crons []map[string]any, schedule, command string) []map[string]any {
+	if command == "" {
+		return crons
+	}
+	kept := make([]map[string]any, 0, len(crons))
+	removed := false
+	for _, c := range crons {
+		if !removed && str(c["command"]) == command && str(c["schedule"]) == schedule {
+			removed = true
+			continue
+		}
+		kept = append(kept, c)
+	}
+	return kept
+}
+
+// cronLineExists 判断调度列表里是否已有完全一致的「调度 + 命令」行。
+// 导入/同步时用于避免追加出重复调度（重复 crontab 行会被执行两次）。
+func cronLineExists(crons []map[string]any, schedule, command string) bool {
+	for _, c := range crons {
+		if str(c["command"]) == command && str(c["schedule"]) == schedule {
+			return true
+		}
+	}
+	return false
+}
+
+// schtasksTime 从 cron 表达式推导 Windows 计划任务的执行时间。
 func schtasksTime(schedule string) string {
 	fields := strings.Fields(schedule)
 	if len(fields) < 2 {
@@ -294,6 +354,10 @@ func registerCronRoutes(a *App) {
 		}
 		oldCommand := str(task["command"])
 		oldName := str(task["name"])
+		oldSchedule := str(task["schedule"])
+		// 历史任务的 enabled 字段可能缺失（Python 旧版默认启用），不能按 false 处理，
+		// 否则编辑/删除后旧 crontab 行会残留。
+		oldEnabled := boolOfDefault(task["enabled"], true)
 		// 名称同样是可编辑字段：前端编辑表单会提交 name，遗漏会导致改名
 		// 接口返回成功但任务名保持不变。
 		if v, ok := raw["name"]; ok && v != nil {
@@ -379,18 +443,15 @@ func registerCronRoutes(a *App) {
 			}
 		} else {
 			crons, preserved := listLinuxCron()
-			kept := []map[string]any{}
-			// 只替换一条旧命令行：多个任务可能共用同一命令，
-			// 全部删除会让其它仍启用的任务静默失效。
-			replaced := false
-			for _, c := range crons {
-				if !replaced && str(c["command"]) == oldCommand {
-					replaced = true
-					continue
-				}
-				kept = append(kept, c)
-			}
+			// 只替换属于该任务的一条调度行：按旧调度+旧命令精确定位，
+			// 多个任务共用同一命令时不会把别人的调度行删掉。
+			kept := removeOneCronLine(crons, oldSchedule, oldCommand, oldEnabled)
 			if boolOf(task["enabled"]) {
+				// 命令发生变化时，新命令可能已有历史残留行（上次同步中断等）：
+				// 先精确移除一条再追加，避免同一任务出现两条相同调度被重复执行。
+				if str(task["command"]) != oldCommand {
+					kept = removeExactCronLine(kept, str(task["schedule"]), str(task["command"]))
+				}
 				kept = append(kept, map[string]any{
 					"schedule": str(task["schedule"]), "command": str(task["command"]), "enabled": true,
 				})
@@ -420,16 +481,9 @@ func registerCronRoutes(a *App) {
 			runCommand(15*time.Second, "schtasks", "/delete", "/tn", str(task["name"]), "/f")
 		} else {
 			crons, preserved := listLinuxCron()
-			filtered := []map[string]any{}
-			// 同命令可能对应多个任务，只删除一条，保留其它任务的调度行。
-			removed := false
-			for _, c := range crons {
-				if !removed && str(c["command"]) == str(task["command"]) {
-					removed = true
-					continue
-				}
-				filtered = append(filtered, c)
-			}
+			// 同命令可能对应多个任务：按该任务的调度+命令精确删除一条，
+			// 停用任务不在 crontab 中，不能误删其它任务的同命令调度行。
+			filtered := removeOneCronLine(crons, str(task["schedule"]), str(task["command"]), boolOfDefault(task["enabled"], true))
 			if err := rewriteLinuxCron(filtered, preserved); err != nil {
 				return err
 			}
@@ -531,6 +585,60 @@ func allLogRegistry() map[string]string {
 	return all
 }
 
+// logWriteNameRe 限定「清空日志」可操作的文件名：只接受常见日志文件，
+// 避免把 /etc/passwd、/etc/sudoers、私钥等非日志文件当作日志截断。
+var logWriteNameRe = regexp.MustCompile(`(?i)(\.log(\.[0-9]+)?(\.gz)?|\.out|\.etl|\.evtx|/(messages|syslog|secure|auth\.log|maillog|cron|btmp|wtmp|lastlog|faillog)(\.[0-9]+)?(\.gz)?)$`)
+
+// logWriteForbiddenPrefixes 是绝不允许被日志清空接口写入/截断的系统目录。
+var logWriteForbiddenPrefixes = []string{
+	"/etc", "/boot", "/bin", "/sbin", "/lib", "/lib64", "/usr", "/proc", "/sys",
+	"/dev", "/root", "/var/lib", "/var/spool", "/var/cache",
+}
+
+// validateLogWritePath 校验「清空日志」的目标路径：
+//   - 复用 safeLogPath 拦截 data 目录、设备命名空间与 .. 穿越；
+//   - 必须是已存在的普通文件（避免 O_CREATE 意外创建配置文件）；
+//   - 文件名必须是日志类文件，且不能位于系统/配置/凭据目录。
+func validateLogWritePath(input string) (string, *HTTPError) {
+	safe, err := safeLogPath(input)
+	if err != nil {
+		return "", NewHTTPError(400, "非法日志路径")
+	}
+	p := filepath.ToSlash(filepath.Clean(safe))
+	if isWindows() && !remoteActive() {
+		p = strings.ToLower(p)
+	}
+	for _, prefix := range logWriteForbiddenPrefixes {
+		if p == prefix || strings.HasPrefix(p, prefix+"/") {
+			return "", NewHTTPError(403, "不允许清空系统/配置目录下的文件")
+		}
+	}
+	if strings.Contains(p, "/.ssh/") || strings.Contains(p, "/.gnupg/") {
+		return "", NewHTTPError(403, "不允许清空凭据目录下的文件")
+	}
+	if isWindows() && !remoteActive() {
+		for _, prefix := range []string{"c:/windows", "c:/program files", "c:/program files (x86)", "c:/programdata"} {
+			if p == prefix || strings.HasPrefix(p, prefix+"/") {
+				return "", NewHTTPError(403, "不允许清空系统/程序目录下的文件")
+			}
+		}
+	}
+	if !logWriteNameRe.MatchString(p) {
+		return "", NewHTTPError(403, "仅允许清空 .log/.out 等日志文件")
+	}
+	if remoteActive() {
+		if !HostIsFile(safe) {
+			return "", NewHTTPError(404, "Log file not found")
+		}
+		return safe, nil
+	}
+	st, statErr := os.Stat(HostFilePath(safe))
+	if statErr != nil || st.IsDir() || !st.Mode().IsRegular() {
+		return "", NewHTTPError(404, "Log file not found")
+	}
+	return safe, nil
+}
+
 func registerLogsRoutes(a *App) {
 	a.Get("/api/logs/list", perm("logs"), func(w http.ResponseWriter, r *http.Request) error {
 		items := []map[string]any{}
@@ -627,10 +735,16 @@ func registerLogsRoutes(a *App) {
 		if req.Name == "" || len(req.Name) > 64 || req.Path == "" || len(req.Path) > 1024 {
 			return NewHTTPError(422, "名称或路径长度非法")
 		}
+		// 自定义日志路径稍后可被 /api/logs/clear 清空：必须在登记时就限定为
+		// 已存在的日志类文件，否则 logs 权限可借「添加+清空」截断任意系统文件。
+		safe, herr := validateLogWritePath(req.Path)
+		if herr != nil {
+			return herr
+		}
 		custom := loadCustomLogs()
 		custom = append(custom, map[string]any{
 			"id": "custom_" + itoa(int(time.Now().Unix())), "name": req.Name,
-			"path": req.Path, "desc": req.Desc,
+			"path": safe, "desc": req.Desc,
 		})
 		if err := WriteJSONFile(DataPath("logs.json"), custom); err != nil {
 			return err
@@ -654,7 +768,7 @@ func registerLogsRoutes(a *App) {
 		if !allowed {
 			return NewHTTPError(400, "仅允许清空日志列表中登记的日志文件")
 		}
-		safe, err := safeLogPath(req.Path)
+		safe, err := validateLogWritePath(req.Path)
 		if err != nil {
 			return err
 		}

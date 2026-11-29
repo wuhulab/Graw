@@ -3,6 +3,7 @@ package graw
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"io"
 	"net/http"
@@ -1477,10 +1478,12 @@ func registerWAFRoutes(a *App) {
 		return WriteJSON(w, 200, map[string]any{"ok": true, "written": written})
 	})
 	a.Post("/api/waf/logs/record", customAuth(), func(w http.ResponseWriter, r *http.Request) error {
-		// 供 nginx / 外部脚本上报拦截记录（管理员登录或插件令牌均可）。
+		// 供 nginx / 外部脚本上报拦截记录（sites 模块管理员或插件令牌均可）。
+		// 不能只要求「已登录」：普通用户与任意 scope 的 API Key 都能向日志表写入
+		// 任意内容，既污染审计数据，也可用超大条目撑爆 data/waf_logs.json。
 		authed := false
 		if BearerToken(r) != "" {
-			if _, err := Authenticate(r, true); err == nil {
+			if u, err := Authenticate(r, true); err == nil && HasPerm(u, "sites") {
 				authed = true
 			}
 		}
@@ -1496,6 +1499,13 @@ func registerWAFRoutes(a *App) {
 		_ = ReadJSON(DataPath("waf_logs.json"), &logs)
 		var entry map[string]any
 		if err := DecodeJSON(r, &entry); err == nil {
+			// 单条上限 8KB：日志表最多保留 2000 条，避免匿名/低权限入口写入
+			// 16MB 的大对象把清单文件撑到数十 GB。
+			if raw, merr := json.Marshal(entry); merr != nil {
+				return NewHTTPError(400, "日志格式非法")
+			} else if len(raw) > 8<<10 {
+				return NewHTTPError(413, "单条日志不能超过 8KB")
+			}
 			entry["time"] = time.Now().Format("2006-01-02 15:04:05")
 			logs = append([]map[string]any{entry}, logs...)
 			if len(logs) > 2000 {

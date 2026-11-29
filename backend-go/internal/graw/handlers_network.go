@@ -154,6 +154,25 @@ var netmapHopByHop = map[string]bool{
 	"transfer-encoding": true, "upgrade": true, "host": true, "content-length": true,
 }
 
+// netmapSanitizeReferer 从 Referer 中剥离 __graw_token。
+// 浏览器把带令牌的代理 URL 作为页面地址，子资源请求的 Referer 会原样带上它；
+// 若直接转发，被代理的目标服务（可能是被攻破的内网应用）即可拿到完整面板 JWT。
+func netmapSanitizeReferer(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	q := u.Query()
+	if _, ok := q["__graw_token"]; ok {
+		q.Del("__graw_token")
+		u.RawQuery = q.Encode()
+	}
+	return u.String()
+}
+
 // netmapStripAuthQuery 从查询串中剥离 __graw_token，避免把面板 JWT 透传给目标服务。
 func netmapStripAuthQuery(rawQuery string) string {
 	if rawQuery == "" {
@@ -237,7 +256,7 @@ func netmapProxyHandler(w http.ResponseWriter, r *http.Request) error {
 		}
 		full, err := GetUser(claims.Subject)
 		if err != nil || full == nil || !VerifyTokenVersion(claims) || !SessionActive(claims.Sid) ||
-			IsDefaultPassword(full.PasswordHash()) {
+			NeedsPasswordChange(full) {
 			return WriteJSON(w, 401, map[string]any{"detail": "未登录或令牌无效"})
 		}
 		u = full
@@ -265,10 +284,20 @@ func netmapProxyHandler(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return WriteJSON(w, 502, map[string]any{"detail": "构造代理请求失败"})
 	}
-	// 转发端到端头，剥离逐跳头与 Authorization（避免把面板凭据透传给目标服务）。
+	// 转发端到端头，剥离逐跳头、Authorization 与 Cookie：
+	// 这些都是面板同源凭据，不应泄漏给不同源的目标服务。
+	// Referer 里可能带着 __graw_token（浏览器按页面地址生成），必须净化。
 	for k, vals := range r.Header {
 		low := strings.ToLower(k)
-		if netmapHopByHop[low] || low == "authorization" {
+		if netmapHopByHop[low] || low == "authorization" || low == "cookie" {
+			continue
+		}
+		if low == "referer" {
+			for _, v := range vals {
+				if safe := netmapSanitizeReferer(v); safe != "" {
+					req.Header.Add(k, safe)
+				}
+			}
 			continue
 		}
 		for _, v := range vals {
@@ -294,8 +323,9 @@ func netmapProxyHandler(w http.ResponseWriter, r *http.Request) error {
 	defer resp.Body.Close()
 	for k, vals := range resp.Header {
 		low := strings.ToLower(k)
-		// 剥离逐跳头与目标自身的嵌入限制（面板同源 iframe 需要嵌套）。
-		if netmapHopByHop[low] || low == "content-security-policy" || low == "x-frame-options" {
+		// 剥离逐跳头、目标自身的嵌入限制（面板同源 iframe 需要嵌套）与 Set-Cookie：
+		// 代理响应与面板同源，目标服务不能借此为面板域写入/覆盖 Cookie。
+		if netmapHopByHop[low] || low == "content-security-policy" || low == "x-frame-options" || low == "set-cookie" {
 			continue
 		}
 		for _, v := range vals {
@@ -492,7 +522,12 @@ func frpItems(data map[string]any, key string) []map[string]any {
 var (
 	frpMu      sync.Mutex
 	frpProcess *os.Process
-	frpReason  string
+	// frpAlive 由等待协程在子进程退出时置 false。
+	// 不能用 Process.Signal(nil) 探测存活：Windows 下除 Kill 外的信号一律返回不支持，
+	// 会把仍在运行的 frp 误判为已退出，导致重复启动多个进程。
+	frpAlive  bool
+	frpDone   chan struct{} // 当前进程的退出信号：frpStop 用它等待端口释放后再重启
+	frpReason string
 )
 
 func frpBinary(data map[string]any) string {
@@ -505,14 +540,7 @@ func frpBinary(data map[string]any) string {
 func frpRunning() bool {
 	frpMu.Lock()
 	defer frpMu.Unlock()
-	if frpProcess == nil {
-		return false
-	}
-	if frpProcess.Signal(nil) == nil {
-		return true
-	}
-	frpProcess = nil
-	return false
+	return frpProcess != nil && frpAlive
 }
 
 func frpStart(data map[string]any) error {
@@ -547,21 +575,49 @@ func frpStart(data map[string]any) error {
 		return NewHTTPError(500, "启动 frp 失败: "+err.Error())
 	}
 	frpMu.Lock()
-	frpProcess = cmd.Process
+	proc := cmd.Process
+	done := make(chan struct{})
+	frpProcess = proc
+	frpAlive = true
+	frpDone = done
 	frpReason = "running"
 	frpMu.Unlock()
-	go func() { _ = cmd.Wait() }()
+	// 等待协程负责回收进程并更新存活标记；先比较指针，避免旧进程退出时
+	// 把刚启动的新进程状态覆盖掉。
+	go func() {
+		_ = cmd.Wait()
+		close(done)
+		frpMu.Lock()
+		if frpProcess == proc {
+			frpProcess = nil
+			frpAlive = false
+			frpDone = nil
+			frpReason = "stopped"
+		}
+		frpMu.Unlock()
+	}()
 	return nil
 }
 
 func frpStop() {
 	frpMu.Lock()
-	defer frpMu.Unlock()
-	if frpProcess != nil {
-		_ = frpProcess.Kill()
-		frpProcess = nil
-	}
+	proc := frpProcess
+	done := frpDone
+	frpProcess = nil
+	frpAlive = false
+	frpDone = nil
 	frpReason = "stopped"
+	frpMu.Unlock()
+	if proc != nil {
+		_ = proc.Kill()
+	}
+	// 重启前等待旧进程退出，避免 bindPort/本地端口仍被占用导致 frp 启动失败。
+	if done != nil {
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+		}
+	}
 }
 
 func registerFRPRoutes(a *App) {
@@ -805,58 +861,359 @@ func vpnDetectBinary(data map[string]any) string {
 	return ""
 }
 
-func vpnProxyYAML(data map[string]any) string {
-	lines := []string{"mixed-port: " + itoa(intOf(data["mixedPort"])),
-		"allow-lan: false", "mode: rule", "log-level: info"}
-	nodes := vpnItems(data, "nodes")
-	if len(nodes) == 0 {
-		lines = append(lines, "proxies: []", "rules:", "  - MATCH,DIRECT")
-		return strings.Join(lines, "\n") + "\n"
+// vpnNodeTypes 是节点类型白名单；未知类型无法生成合法的 Clash proxies 条目。
+var vpnNodeTypes = map[string]bool{
+	"ss": true, "vmess": true, "vless": true, "trojan": true,
+	"hysteria2": true, "socks5": true, "http": true,
+}
+
+// vpnReservedNames 是 Clash 内置的出入口/分组名，节点与之重名会让配置直接被拒绝。
+var vpnReservedNames = map[string]bool{
+	"direct": true, "reject": true, "proxy": true, "auto": true,
+}
+
+// vpnNodeHostRe 限定节点/转发目标的字符集：这些值会进入 Clash YAML，
+// 虽然输出时统一双引号转义，仍拒绝空白与控制字符，避免生成不可解析的配置。
+var vpnNodeHostRe = regexp.MustCompile(`^[A-Za-z0-9._:\[\]-]{1,255}$`)
+
+// vpnValidForward 判断一条端口转发是否可安全写入 Clash listeners。
+func vpnValidForward(f map[string]any) bool {
+	return intOf(f["listenPort"]) >= 1024 && intOf(f["listenPort"]) <= 65535 &&
+		vpnNodeHostRe.MatchString(strings.TrimSpace(str(f["targetHost"]))) &&
+		intOf(f["targetPort"]) >= 1 && intOf(f["targetPort"]) <= 65535
+}
+
+// vpnValidNode 判断节点是否具备生成 proxies 条目的最小字段。
+func vpnValidNode(n map[string]any) bool {
+	name := strings.TrimSpace(str(n["name"]))
+	return name != "" && len([]rune(name)) <= 64 && !vpnReservedNames[strings.ToLower(name)] &&
+		vpnNodeTypes[strings.ToLower(strings.TrimSpace(str(n["type"])))] &&
+		vpnNodeHostRe.MatchString(strings.TrimSpace(str(n["server"]))) &&
+		intOf(n["port"]) >= 1 && intOf(n["port"]) <= 65535
+}
+
+// vpnNodeYAML 按 Clash 字段规则生成单个 proxies 条目。
+// 不同协议的 TLS 字段名不同（vmess/vless 用 servername，trojan/hysteria2 用 sni），
+// 通用地输出 sni 会让 TLS 节点在 mihomo 中握手失败。
+func vpnNodeYAML(n map[string]any) []string {
+	typ := strings.ToLower(strings.TrimSpace(str(n["type"])))
+	server := strings.TrimSpace(str(n["server"]))
+	lines := []string{
+		"  - name: " + yamlStr(strings.TrimSpace(str(n["name"]))),
+		"    type: " + yamlStr(typ),
+		"    server: " + yamlStr(server),
+		"    port: " + itoa(intOf(n["port"])),
 	}
-	lines = append(lines, "proxies:")
-	for _, n := range nodes {
-		lines = append(lines, "  - name: "+yamlStr(str(n["name"])))
-		lines = append(lines, "    type: "+yamlStr(str(n["type"])))
-		lines = append(lines, "    server: "+yamlStr(str(n["server"])))
-		lines = append(lines, "    port: "+itoa(intOf(n["port"])))
-		for _, key := range []string{"uuid", "password", "cipher", "username", "sni", "flow"} {
-			if v := str(n[key]); v != "" {
-				lines = append(lines, "    "+key+": "+yamlStr(v))
-			}
+	add := func(key, value string) {
+		if value != "" {
+			lines = append(lines, "    "+key+": "+yamlStr(value))
 		}
-		if boolOf(n["udp"]) {
-			lines = append(lines, "    udp: true")
+	}
+	addBool := func(key string) {
+		if boolOf(n[key]) {
+			lines = append(lines, "    "+key+": true")
 		}
+	}
+	switch typ {
+	case "ss":
+		add("cipher", defaultString(strings.TrimSpace(str(n["cipher"])), "aes-256-gcm"))
+		add("password", str(n["password"]))
+		addBool("udp")
+	case "vmess":
+		add("uuid", strings.TrimSpace(str(n["uuid"])))
+		lines = append(lines, "    alterId: 0", "    cipher: \"auto\"")
+		addBool("udp")
+		if boolOf(n["tls"]) {
+			lines = append(lines, "    tls: true")
+			add("servername", defaultString(strings.TrimSpace(str(n["sni"])), server))
+		}
+	case "vless":
+		add("uuid", strings.TrimSpace(str(n["uuid"])))
+		lines = append(lines, "    network: \"tcp\"")
+		addBool("udp")
+		add("flow", strings.TrimSpace(str(n["flow"])))
+		if boolOf(n["tls"]) {
+			lines = append(lines, "    tls: true")
+			add("servername", defaultString(strings.TrimSpace(str(n["sni"])), server))
+		}
+	case "trojan":
+		add("password", str(n["password"]))
+		addBool("udp")
+		add("sni", strings.TrimSpace(str(n["sni"])))
+	case "hysteria2":
+		add("password", str(n["password"]))
+		add("sni", strings.TrimSpace(str(n["sni"])))
+	case "socks5":
+		add("username", strings.TrimSpace(str(n["username"])))
+		add("password", str(n["password"]))
+		addBool("udp")
 		if boolOf(n["tls"]) {
 			lines = append(lines, "    tls: true")
 		}
-		if boolOf(n["skipCertVerify"]) {
-			lines = append(lines, "    skip-cert-verify: true")
+	case "http":
+		add("username", strings.TrimSpace(str(n["username"])))
+		add("password", str(n["password"]))
+		if boolOf(n["tls"]) {
+			lines = append(lines, "    tls: true")
 		}
 	}
-	lines = append(lines, "proxy-groups:", "  - name: PROXY", "    type: select", "    proxies:")
-	for _, n := range vpnItems(data, "nodes") {
-		lines = append(lines, "      - "+yamlStr(str(n["name"])))
+	if boolOf(n["skipCertVerify"]) && typ != "ss" && typ != "hysteria2" {
+		lines = append(lines, "    skip-cert-verify: true")
 	}
-	lines = append(lines, "rules:", "  - MATCH,PROXY")
+	return lines
+}
+
+// vpnSubscriptionYAML 生成订阅 YAML（策略规则 + 节点组），供订阅接口与预览共用。
+// 分流规则必须与前端策略一致：仅端口转发端口走 VPN，或显式开启全局代理时才 MATCH VPN。
+func vpnSubscriptionYAML(data map[string]any) string {
+	lines := []string{
+		"mixed-port: " + itoa(intOf(data["mixedPort"])),
+		"allow-lan: false",
+		"mode: rule",
+		"log-level: info",
+	}
+	nodes := []map[string]any{}
+	seenNames := map[string]bool{}
+	for _, n := range vpnItems(data, "nodes") {
+		name := strings.ToLower(strings.TrimSpace(str(n["name"])))
+		// 历史数据可能有重名节点：Clash 会因 proxies 名称重复拒绝整份配置。
+		if !vpnValidNode(n) || seenNames[name] {
+			continue
+		}
+		seenNames[name] = true
+		nodes = append(nodes, n)
+	}
+	if len(nodes) == 0 {
+		lines = append(lines, "proxies: []")
+	} else {
+		lines = append(lines, "proxies:")
+		for _, n := range nodes {
+			lines = append(lines, vpnNodeYAML(n)...)
+		}
+		// 与 Python 旧版保持一致：主组可选「自动测速」或任一节点，并保留直连出口。
+		lines = append(lines,
+			"proxy-groups:",
+			"  - name: PROXY",
+			"    type: select",
+			"    proxies:",
+			"      - AUTO",
+		)
+		for _, n := range nodes {
+			lines = append(lines, "      - "+yamlStr(strings.TrimSpace(str(n["name"]))))
+		}
+		lines = append(lines, "      - DIRECT",
+			"  - name: AUTO",
+			"    type: url-test",
+			"    proxies:")
+		for _, n := range nodes {
+			lines = append(lines, "      - "+yamlStr(strings.TrimSpace(str(n["name"]))))
+		}
+		lines = append(lines,
+			"    url: http://www.gstatic.com/generate_204",
+			"    interval: 300",
+			"    tolerance: 50")
+	}
+	group := "DIRECT"
+	if len(nodes) > 0 {
+		group = "PROXY"
+	}
+	lines = append(lines, "rules:")
+	if boolOf(data["portForward"]) {
+		seenPorts := map[int]bool{}
+		for _, f := range vpnItems(data, "forwards") {
+			if !vpnValidForward(f) || seenPorts[intOf(f["listenPort"])] {
+				continue
+			}
+			seenPorts[intOf(f["listenPort"])] = true
+			lines = append(lines, "  - DST-PORT,"+itoa(intOf(f["listenPort"]))+","+group)
+		}
+	}
+	if boolOf(data["globalProxy"]) && group == "PROXY" {
+		lines = append(lines, "  - MATCH,PROXY")
+	} else {
+		lines = append(lines, "  - MATCH,DIRECT")
+	}
 	return strings.Join(lines, "\n") + "\n"
 }
 
+// vpnCoreYAML 生成核心进程配置：订阅配置 + 控制器 + 端口转发 listeners。
+// external-controller 必须写入，否则低占用看门狗无法查询活跃连接，
+// 会误判空闲并在仍被使用时停掉核心。
+func vpnCoreYAML(data map[string]any) string {
+	var b strings.Builder
+	b.WriteString(vpnSubscriptionYAML(data))
+	b.WriteString("external-controller: " + yamlStr("127.0.0.1:"+itoa(intOf(data["controllerPort"]))) + "\n")
+	b.WriteString("secret: " + yamlStr(str(data["controllerSecret"])) + "\n")
+	forwards := []map[string]any{}
+	seenPorts := map[int]bool{}
+	for _, f := range vpnItems(data, "forwards") {
+		if p := intOf(f["listenPort"]); vpnValidForward(f) && !seenPorts[p] {
+			seenPorts[p] = true
+			forwards = append(forwards, f)
+		}
+	}
+	if len(forwards) > 0 {
+		hasNodes := false
+		for _, n := range vpnItems(data, "nodes") {
+			if vpnValidNode(n) {
+				hasNodes = true
+				break
+			}
+		}
+		b.WriteString("listeners:\n")
+		for i, f := range forwards {
+			proxy := "DIRECT"
+			if boolOf(f["viaProxy"]) && hasNodes {
+				proxy = "PROXY"
+			}
+			b.WriteString("  - name: " + yamlStr("graw-fw-"+itoa(i)) + "\n")
+			b.WriteString("    type: tunnel\n")
+			b.WriteString("    port: " + itoa(intOf(f["listenPort"])) + "\n")
+			b.WriteString("    target: " + yamlStr(strings.TrimSpace(str(f["targetHost"]))+":"+itoa(intOf(f["targetPort"]))) + "\n")
+			b.WriteString("    proxy: " + yamlStr(proxy) + "\n")
+		}
+	}
+	return b.String()
+}
+
+// validateVPNConfig 校验保存请求中的节点/转发条目与数值范围。
+// 这些字段最终会进入 Clash YAML：非法端口、空名称或缺失字段会让核心启动失败。
+func validateVPNConfig(req map[string]any) *HTTPError {
+	checkPort := func(key string, min int) *HTTPError {
+		if v, ok := req[key]; ok {
+			n := intOf(v)
+			if n < min || n > 65535 {
+				return NewHTTPError(400, key+" 需在 "+itoa(min)+"-65535 之间")
+			}
+		}
+		return nil
+	}
+	for _, key := range []string{"mixedPort", "controllerPort"} {
+		if err := checkPort(key, 1024); err != nil {
+			return err
+		}
+	}
+	if v, ok := req["idleMinutes"]; ok {
+		n := intOf(v)
+		if n < 1 || n > 1440 {
+			return NewHTTPError(400, "idleMinutes 需在 1-1440 之间")
+		}
+	}
+	if raw, ok := req["nodes"].([]any); ok {
+		if len(raw) > 200 {
+			return NewHTTPError(400, "节点数量不能超过 200 个")
+		}
+		names := map[string]bool{}
+		for _, item := range raw {
+			n, ok := item.(map[string]any)
+			if !ok {
+				return NewHTTPError(400, "节点数据格式非法")
+			}
+			name := strings.TrimSpace(str(n["name"]))
+			typ := strings.ToLower(strings.TrimSpace(str(n["type"])))
+			server := strings.TrimSpace(str(n["server"]))
+			if !vpnNodeTypes[typ] {
+				return NewHTTPError(400, "不支持的节点类型: "+typ)
+			}
+			if name == "" || len([]rune(name)) > 64 {
+				return NewHTTPError(400, "节点名称必填且不超过 64 字")
+			}
+			if vpnReservedNames[strings.ToLower(name)] {
+				return NewHTTPError(400, "节点名称不能使用 Clash 保留名: "+name)
+			}
+			if names[strings.ToLower(name)] {
+				return NewHTTPError(400, "节点名称重复: "+name)
+			}
+			names[strings.ToLower(name)] = true
+			if !vpnNodeHostRe.MatchString(server) {
+				return NewHTTPError(400, "节点服务器地址非法: "+server)
+			}
+			port := intOf(n["port"])
+			if port < 1 || port > 65535 {
+				return NewHTTPError(400, "节点端口需在 1-65535 之间")
+			}
+			n["name"], n["type"], n["server"] = name, typ, server
+			for _, key := range []string{"uuid", "password", "cipher", "username", "sni", "flow"} {
+				if s := str(n[key]); len(s) > 256 {
+					return NewHTTPError(400, "节点字段过长: "+key)
+				}
+			}
+		}
+	}
+	if raw, ok := req["forwards"].([]any); ok {
+		if len(raw) > 200 {
+			return NewHTTPError(400, "端口转发条目不能超过 200 个")
+		}
+		ports := map[int]bool{}
+		for _, item := range raw {
+			f, ok := item.(map[string]any)
+			if !ok {
+				return NewHTTPError(400, "端口转发数据格式非法")
+			}
+			listen := intOf(f["listenPort"])
+			if listen < 1024 || listen > 65535 {
+				return NewHTTPError(400, "监听端口需在 1024-65535 之间")
+			}
+			if ports[listen] {
+				return NewHTTPError(400, "监听端口重复: "+itoa(listen))
+			}
+			ports[listen] = true
+			host := strings.TrimSpace(str(f["targetHost"]))
+			if !vpnNodeHostRe.MatchString(host) {
+				return NewHTTPError(400, "转发目标地址非法: "+host)
+			}
+			if p := intOf(f["targetPort"]); p < 1 || p > 65535 {
+				return NewHTTPError(400, "转发目标端口需在 1-65535 之间")
+			}
+			f["targetHost"] = host
+		}
+	}
+	return nil
+}
+
 func yamlStr(s string) string {
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", "").Replace(s) + `"`
+	s = strings.NewReplacer("\r", "", "\n", "").Replace(s)
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
 func vpnStatus(data map[string]any) map[string]any {
 	bin := vpnDetectBinary(data)
 	vpnMu.Lock()
-	running := vpnProcess != nil && vpnProcess.Signal(nil) == nil
+	running := vpnProcess != nil && vpnAlive
 	autoStop := vpnAutoStop
 	startedAt := vpnStartedAt
+	lastBusy := vpnLastBusy
 	vpnMu.Unlock()
+	enabled := boolOf(data["enabled"])
+	// status 是前端状态徽标/提示的取值来源（running/sleeping/disabled/stopped），
+	// 只返回 running 布尔量会让低占用休眠与已禁用无法区分。
+	status := "stopped"
+	switch {
+	case !enabled:
+		status = "disabled"
+	case running:
+		status = "running"
+	case autoStop:
+		status = "sleeping"
+	}
+	idleSeconds := int64(0)
+	if !lastBusy.IsZero() {
+		if n := int64(time.Since(lastBusy).Seconds()); n > 0 {
+			idleSeconds = n
+		}
+	}
+	stopReason := "manual"
+	if autoStop {
+		stopReason = "idle"
+	}
 	resp := map[string]any{
-		"running": running, "enabled": boolOf(data["enabled"]),
+		"status": status, "running": running, "enabled": enabled,
 		"mixedPort": intOf(data["mixedPort"]), "binary": bin,
 		"lowPower": boolOf(data["lowPower"]), "mode": "mihomo", "auto_stopped": autoStop,
+		"stopReason":  stopReason,
+		"idleMinutes": intOf(data["idleMinutes"]), "idleSeconds": idleSeconds,
+		"portForward": boolOf(data["portForward"]), "globalProxy": boolOf(data["globalProxy"]),
+		"nodeCount": len(vpnItems(data, "nodes")), "forwardCount": len(vpnItems(data, "forwards")),
 	}
 	if !startedAt.IsZero() {
 		resp["started_at"] = startedAt.Format("2006-01-02 15:04:05")
@@ -867,6 +1224,8 @@ func vpnStatus(data map[string]any) map[string]any {
 var (
 	vpnMu        sync.Mutex
 	vpnProcess   *os.Process
+	vpnAlive     bool          // 由等待协程在核心退出时置 false（Signal(nil) 在 Windows 上不可用）
+	vpnDone      chan struct{} // 当前进程的退出信号：vpnStop 用它等待端口释放后再重启
 	vpnStartedAt time.Time
 	vpnLastBusy  time.Time
 	vpnAutoStop  bool
@@ -875,12 +1234,12 @@ var (
 func vpnRunning() bool {
 	vpnMu.Lock()
 	defer vpnMu.Unlock()
-	return vpnProcess != nil && vpnProcess.Signal(nil) == nil
+	return vpnProcess != nil && vpnAlive
 }
 
 func vpnStart(data map[string]any) error {
 	vpnMu.Lock()
-	if vpnProcess != nil && vpnProcess.Signal(nil) == nil {
+	if vpnProcess != nil && vpnAlive {
 		vpnMu.Unlock()
 		return nil
 	}
@@ -902,7 +1261,7 @@ func vpnStart(data map[string]any) error {
 	}
 	cfgPath := DataPath("vpn", "config.yaml")
 	_ = os.MkdirAll(filepath.Dir(cfgPath), 0o700)
-	if err := os.WriteFile(cfgPath, []byte(vpnProxyYAML(data)), 0o600); err != nil {
+	if err := os.WriteFile(cfgPath, []byte(vpnCoreYAML(data)), 0o600); err != nil {
 		vpnMu.Unlock()
 		return err
 	}
@@ -929,23 +1288,59 @@ func vpnStart(data map[string]any) error {
 	if logFile != nil {
 		_ = logFile.Close()
 	}
-	vpnProcess = cmd.Process
+	proc := cmd.Process
+	done := make(chan struct{})
+	vpnProcess = proc
+	vpnAlive = true
+	vpnDone = done
 	vpnStartedAt = time.Now()
 	vpnLastBusy = time.Now()
 	vpnAutoStop = false
 	vpnMu.Unlock()
-	go func() { _ = cmd.Wait() }()
+	// 等待协程负责回收进程并更新存活标记；指针比较避免旧核心退出时
+	// 覆盖掉随后启动的新核心状态。
+	go func() {
+		_ = cmd.Wait()
+		close(done)
+		vpnMu.Lock()
+		if vpnProcess == proc {
+			vpnProcess = nil
+			vpnAlive = false
+			vpnDone = nil
+		}
+		vpnMu.Unlock()
+	}()
 	startVPNWatchdog()
 	return nil
 }
 
 func vpnStop() {
 	vpnMu.Lock()
-	if vpnProcess != nil {
-		_ = vpnProcess.Kill()
-		vpnProcess = nil
-	}
+	proc := vpnProcess
+	done := vpnDone
+	vpnProcess = nil
+	vpnAlive = false
+	vpnDone = nil
+	vpnStartedAt = time.Time{}
+	vpnAutoStop = false
 	vpnMu.Unlock()
+	if proc != nil {
+		_ = proc.Kill()
+	}
+	// 必须等旧进程真正退出（监听端口释放）再允许重启：
+	// 否则配置保存触发的重启会因 mixed-port/转发端口仍被占用而启动失败。
+	if done != nil {
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+		}
+	}
+}
+
+// vpnRestart 按当前配置重启核心；stop 内部会等待旧进程退出，避免端口占用。
+func vpnRestart(data map[string]any) error {
+	vpnStop()
+	return vpnStart(data)
 }
 
 var vpnWatchdogOnce sync.Once
@@ -963,7 +1358,7 @@ func startVPNWatchdog() {
 						return
 					}
 					vpnMu.Lock()
-					running := vpnProcess != nil && vpnProcess.Signal(nil) == nil
+					running := vpnProcess != nil && vpnAlive
 					lastBusy := vpnLastBusy
 					idleMinutes := intOf(data["idleMinutes"])
 					vpnMu.Unlock()
@@ -1056,6 +1451,9 @@ func registerVPNRoutes(a *App) {
 		if err := DecodeJSON(r, &req); err != nil {
 			return err
 		}
+		if err := validateVPNConfig(req); err != nil {
+			return err
+		}
 		data := loadVPN()
 		for _, key := range []string{"enabled", "portForward", "globalProxy", "lowPower", "idleMinutes",
 			"mixedPort", "controllerPort", "controllerSecret", "binPath", "nodes", "forwards"} {
@@ -1075,7 +1473,9 @@ func registerVPNRoutes(a *App) {
 		}
 		warning := ""
 		if boolOf(data["enabled"]) {
-			if err := vpnStart(data); err != nil {
+			// 核心已运行时必须重启才能让新节点/转发条目生效（Python 旧版同样
+			// 在保存配置后先停再启）；vpnRestart 会等待旧进程退出释放端口。
+			if err := vpnRestart(data); err != nil {
 				warning = err.Error()
 			}
 		} else {
@@ -1111,7 +1511,10 @@ func registerVPNRoutes(a *App) {
 	})
 	a.Post("/api/vpn/subtoken", perm("vpn"), func(w http.ResponseWriter, r *http.Request) error {
 		data := loadVPN()
-		token := randomHex(32)
+		token, terr := randomHexErr(32)
+		if terr != nil {
+			return NewHTTPError(500, "生成订阅令牌失败")
+		}
 		data["subToken"] = token
 		if err := WriteJSONFile(DataPath("vpn.json"), data); err != nil {
 			return err
@@ -1122,7 +1525,11 @@ func registerVPNRoutes(a *App) {
 		return WriteJSON(w, 200, map[string]any{"binary": vpnDetectBinary(loadVPN())})
 	})
 	a.Get("/api/vpn/preview", perm("vpn"), func(w http.ResponseWriter, r *http.Request) error {
-		return WriteJSON(w, 200, map[string]any{"yaml": vpnProxyYAML(loadVPN())})
+		// 返回原始 YAML：前端直接把响应文本显示在预览框，包成 JSON 会显示转义后的对象。
+		w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, err := w.Write([]byte(vpnSubscriptionYAML(loadVPN())))
+		return err
 	})
 	a.Get("/api/vpn/log", perm("vpn"), func(w http.ResponseWriter, r *http.Request) error {
 		b, err := os.ReadFile(DataPath("vpn", "core.log"))
@@ -1141,8 +1548,14 @@ func registerVPNRoutes(a *App) {
 		if token == "" || data["subToken"] == "" || !hmac.Equal([]byte(token), []byte(str(data["subToken"]))) {
 			return NewHTTPError(401, "订阅令牌无效")
 		}
+		// 拉取订阅视为一次「初次请求」：低占用模式下唤醒休眠核心（与 Python 旧版一致）。
+		// 必须在令牌校验通过后触发，避免匿名请求反复拉起进程。
+		if boolOf(data["enabled"]) && boolOf(data["lowPower"]) && !vpnRunning() {
+			go func(d map[string]any) { _ = vpnStart(d) }(data)
+		}
 		w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
-		_, err := w.Write([]byte(vpnProxyYAML(data)))
+		w.Header().Set("Cache-Control", "no-store")
+		_, err := w.Write([]byte(vpnSubscriptionYAML(data)))
 		return err
 	})
 }
@@ -1383,7 +1796,10 @@ func registerGitDeployRoutes(a *App) {
 		if req.Notify != nil {
 			notify = *req.Notify
 		}
-		secret := randomHex(32)
+		secret, secErr := randomHexErr(32)
+		if secErr != nil {
+			return NewHTTPError(500, "生成 Webhook 密钥失败")
+		}
 		rec := map[string]any{
 			"id": randomHex(10), "name": defaultString(strings.TrimSpace(req.Name), "Git 部署"),
 			"site_id": req.SiteID, "site_name": siteName,
@@ -1474,8 +1890,12 @@ func registerGitDeployRoutes(a *App) {
 			}
 			secretOnce := ""
 			if boolOf(req["reset_secret"]) {
-				d["secret"] = randomHex(32)
-				secretOnce = str(d["secret"])
+				newSecret, secErr := randomHexErr(32)
+				if secErr != nil {
+					return NewHTTPError(500, "生成 Webhook 密钥失败")
+				}
+				d["secret"] = newSecret
+				secretOnce = newSecret
 			}
 			d["updated_at"] = time.Now().Format("2006-01-02T15:04:05")
 			resp := gitDeployPublic(d)
@@ -1552,6 +1972,11 @@ func gitDeployWebhook(w http.ResponseWriter, r *http.Request, id string) error {
 	}
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 2<<20))
 	secret := str(d["secret"])
+	if secret == "" {
+		// 历史/手工数据可能没有 secret：空密钥的 HMAC 是任何人都能算出的，
+		// 必须 fail-closed，不能把空 secret 当成合法签名密钥。
+		return NewHTTPError(401, "签名校验失败")
+	}
 	ghSig := r.Header.Get("X-Hub-Signature-256")
 	gitlabToken := r.Header.Get("X-Gitlab-Token")
 	querySecret := r.URL.Query().Get("secret")

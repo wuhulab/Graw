@@ -46,6 +46,9 @@ var wsUpgrader = websocket.Upgrader{
 type wsConn struct {
 	c  *websocket.Conn
 	mu sync.Mutex // 串行化写入：gorilla 明确禁止并发写，否则会丢帧/破坏连接
+
+	closeOnce sync.Once
+	done      chan struct{} // 关闭信号：watchRevocation 等后台协程据此退出
 }
 
 // WriteText 发送文本消息；内部加锁并设 10s 写超时，避免慢客户端永久阻塞推送协程。
@@ -72,7 +75,39 @@ func (w *wsConn) ReadMessage() (int, []byte, error) {
 
 // Close 关闭底层连接；重复调用会返回错误但无副作用，调用方通常忽略返回值。
 func (w *wsConn) Close() error {
+	// 先唤醒后台复检协程（若已启动），再关闭底层连接。
+	w.closeOnce.Do(func() {
+		if w.done != nil {
+			close(w.done)
+		}
+	})
 	return w.c.Close()
+}
+
+// watchRevocation 周期性复检握手用的 token，会话被吊销（改密/踢出/过期）时关闭连接。
+//
+// 不能只在读循环里复检：指标推送、容器状态、终端只读输出等场景下浏览器可以
+// 长时间不发送任何帧，ReadMessage 会一直阻塞，吊销后的旧连接仍能持续收到数据。
+// 必须在建立连接后显式调用；连接 Close 后该协程自动退出。
+func (w *wsConn) watchRevocation(token string) {
+	if token == "" || w.done == nil {
+		return
+	}
+	go func() {
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-w.done:
+				return
+			case <-ticker.C:
+				if !WSStillValid(token) {
+					_ = w.Close()
+					return
+				}
+			}
+		}
+	}()
 }
 
 // Underlying 暴露底层连接，供需要设置 ping/pong 或自定义读超时的处理器使用。
@@ -87,5 +122,5 @@ func upgradeWS(w http.ResponseWriter, r *http.Request) (*wsConn, error) {
 		return nil, err
 	}
 	c.SetReadLimit(1 << 20)
-	return &wsConn{c: c}, nil
+	return &wsConn{c: c, done: make(chan struct{})}, nil
 }

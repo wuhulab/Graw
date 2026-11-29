@@ -142,7 +142,12 @@ func remoteProcessList() []map[string]any {
 		if len(fields) < 7 {
 			continue
 		}
-		pid, _ := strconv.Atoi(fields[0])
+		// BusyBox/旧版 ps 不支持 --no-headers 时会把表头也输出：PID 不是数字，
+		// 直接跳过，避免列表里出现 pid=0 的伪进程。
+		pid, perr := strconv.Atoi(fields[0])
+		if perr != nil || pid <= 0 {
+			continue
+		}
 		cpu, _ := strconv.ParseFloat(fields[3], 64)
 		rssKB, _ := strconv.ParseInt(fields[4], 10, 64)
 		etimes, _ := strconv.ParseInt(fields[5], 10, 64)

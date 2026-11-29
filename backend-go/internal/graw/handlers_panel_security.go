@@ -67,21 +67,33 @@ func ipAllowed(ipStr string, list []string) bool {
 	return false
 }
 
+// hostAllowed 判断请求 Host 是否命中绑定域名列表。
+// 不做 localhost 特判：Host 头完全由客户端控制，若在这里无条件放行 localhost，
+// 任何外部访问都能伪造 Host: localhost 绕过域名绑定。真正的本机放行在
+// panelDomainAllowed 里按 TCP 对端 IP 判断。
 func hostAllowed(host string, list []string) bool {
 	h := strings.ToLower(strings.TrimSpace(host))
 	if i := strings.LastIndex(h, ":"); i > 0 && !strings.Contains(h[i:], "]") {
 		h = h[:i]
 	}
 	h = strings.Trim(h, "[]")
-	if h == "localhost" || h == "127.0.0.1" || h == "::1" {
-		return true
-	}
 	for _, item := range list {
 		if strings.EqualFold(strings.TrimSpace(item), h) {
 			return true
 		}
 	}
 	return false
+}
+
+// panelDomainAllowed 判断域名绑定是否放行；本机回环访问始终放行，避免配置失误把管理员锁在面板外。
+func panelDomainAllowed(host, clientIP string, list []string) bool {
+	if len(list) == 0 {
+		return true
+	}
+	if ip := net.ParseIP(strings.TrimSpace(clientIP)); ip != nil && ip.IsLoopback() {
+		return true
+	}
+	return hostAllowed(host, list)
 }
 
 // panelSecurityGate 在请求入口执行 IP / 域名限制；未配置时直接放行。
@@ -94,10 +106,11 @@ func panelSecurityGate(r *http.Request) *HTTPError {
 	if r.URL.Path == "/api/health" {
 		return nil
 	}
-	if len(cfg.AllowedIPs) > 0 && !ipAllowed(ClientIP(r), cfg.AllowedIPs) {
+	clientIP := ClientIP(r)
+	if len(cfg.AllowedIPs) > 0 && !ipAllowed(clientIP, cfg.AllowedIPs) {
 		return NewHTTPError(403, "当前 IP 不在面板授权列表中")
 	}
-	if len(cfg.AllowedDomains) > 0 && !hostAllowed(r.Host, cfg.AllowedDomains) {
+	if !panelDomainAllowed(r.Host, clientIP, cfg.AllowedDomains) {
 		return NewHTTPError(403, "当前访问域名不在面板绑定域名列表中")
 	}
 	return nil

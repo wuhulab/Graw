@@ -604,7 +604,9 @@ func execToolboxTool(tool string, args map[string]any) (any, error) {
 			return nil, NewHTTPError(400, "仅支持 http/https URL 且不允许 userinfo")
 		}
 		start := time.Now()
-		client := &http.Client{Timeout: 15 * time.Second}
+		// 与其它出站请求一致走 SSRF 防护客户端：允许探测本机/内网服务（工具箱用途），
+		// 但仍拒绝链路本地（含云 metadata）、组播与保留地址，并逐跳校验重定向。
+		client := NewSafeHTTPClient(15*time.Second, true, true, true)
 		resp, err := client.Get(u.String())
 		if err != nil {
 			return nil, NewHTTPError(502, err.Error())

@@ -440,7 +440,7 @@ func registerTerminalRoutes(a *App) {
 				u2.RawQuery = q.Encode()
 				r2.URL = &u2
 				AuditRecord("关闭持久终端", u.Username(), SessionIP(r), key)
-				proxyToAgent(w, r2, n)
+				proxyToAgent(w, r2, n, true, false)
 				return nil
 			}
 		}
@@ -463,7 +463,7 @@ func terminalWS(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, 401, map[string]any{"detail": "未认证"})
 		return
 	}
-	if IsDefaultPassword(u.PasswordHash()) || !HasPerm(u, "terminal") {
+	if NeedsPasswordChange(u) || !HasPerm(u, "terminal") {
 		WriteJSON(w, 403, map[string]any{"detail": "无权限"})
 		return
 	}
@@ -532,6 +532,10 @@ func terminalWS(w http.ResponseWriter, r *http.Request) {
 		_ = conn.Close()
 		return
 	}
+	// 终端可能长时间只输出、不接收输入：必须由后台协程复检会话，否则
+	// 改密/踢出后旧连接仍能继续操作 shell。
+	conn.watchRevocation(r.URL.Query().Get("token"))
+	defer conn.Close()
 	serveTerminal(conn, session, persist, fresh, r.URL.Query().Get("token"))
 	if persist {
 		AuditRecord("接入持久终端", u.Username(), ClientIP(r), key)
@@ -553,7 +557,7 @@ func containerTerminalWS(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, 401, map[string]any{"detail": "未认证"})
 		return
 	}
-	if IsDefaultPassword(u.PasswordHash()) || !HasPerm(u, "terminal") {
+	if NeedsPasswordChange(u) || !HasPerm(u, "terminal") {
 		WriteJSON(w, 403, map[string]any{"detail": "无权限"})
 		return
 	}
@@ -577,6 +581,8 @@ func containerTerminalWS(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
+	conn.watchRevocation(r.URL.Query().Get("token"))
+	defer conn.Close()
 	key := "container|" + container + "|" + oneShot
 	session, _, createErr := getOrCreateTermSession(key, "容器终端", nodeID, false, container)
 	if createErr != nil {

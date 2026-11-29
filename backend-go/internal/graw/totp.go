@@ -51,6 +51,11 @@ func totpAt(secret string, counter uint64) string {
 	if err != nil {
 		return ""
 	}
+	// 空密钥/过短密钥同样必须拒绝：Base32 空串能成功解码为 0 字节，
+	// 随后 HMAC-SHA1 会用空 key 算出一个任何人可复现的 6 位码，等于关闭两步验证。
+	if len(key) < 10 {
+		return ""
+	}
 	var msg [8]byte
 	// HOTP 的消息是 8 字节大端计数值（RFC 4226 §5.2）。
 	binary.BigEndian.PutUint64(msg[:], counter)
@@ -72,6 +77,11 @@ func VerifyTOTP(secret, code string) bool {
 	code = strings.TrimSpace(code)
 	if len(code) != 6 {
 		// 只接受 6 位，长度不符直接拒绝，避免被当成子串/模糊匹配使用。
+		return false
+	}
+	if strings.TrimSpace(secret) == "" {
+		// fail-closed：otp_enabled 但密钥缺失（脏数据/手工改坏）时，
+		// 绝不能退化成「空密钥 TOTP」，否则攻击者可自行算出验证码。
 		return false
 	}
 	if _, err := strconv.Atoi(code); err != nil {

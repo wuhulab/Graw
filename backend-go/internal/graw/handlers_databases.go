@@ -25,7 +25,7 @@ import (
 
 var (
 	sqlLeadRe   = regexp.MustCompile(`(?i)^\s*(select|with|show|desc|describe|explain|pragma|use|insert|update|delete|replace)\b`)
-	sqlDangerRe = regexp.MustCompile(`(?i)\b(into\s+outfile|into\s+dumpfile|load_file|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_write_file|prepare|execute|attach|import)\b`)
+	sqlDangerRe = regexp.MustCompile(`(?i)\b(into\s+outfile|into\s+dumpfile|load_file|load_extension|lo_import|lo_export|sys_exec|sys_eval|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_write_file|prepare|execute|attach|import)\b`)
 	sqlCopyRe   = regexp.MustCompile(`(?i)\bcopy\b.*\b(from|to)\b`)
 	dbNameRe    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )

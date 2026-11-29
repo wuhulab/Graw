@@ -31,6 +31,7 @@ package graw
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -55,6 +56,7 @@ const (
 	oauthTicketTTL      = 2 * time.Minute
 	oauthRequestTimeout = 20 * time.Second
 	oauthMaxBodyBytes   = 1 << 20 // 外部响应最多读 1MB，防止异常提供方返回超大内容
+	oauthStateCookie    = "graw_oauth_state"
 )
 
 // oauthHTTPClient 是所有外部 OAuth2 请求共用的客户端；超时统一 20 秒，
@@ -367,6 +369,9 @@ func oauthStartHandler(w http.ResponseWriter, r *http.Request) error {
 	pruneOAuthMaps(now)
 	oauthStates[state] = oauthState{Expires: now.Add(oauthStateTTL), Redirect: redirect}
 	oauthMu.Unlock()
+	// 同时写入浏览器 Cookie：回调时用它确认「发起登录的浏览器」与「完成回调的
+	// 浏览器」是同一个，堵住登录 CSRF（攻击者把自己的回调链接发给受害者）。
+	setOAuthStateCookie(w, r, state)
 
 	// 拼授权 URL：redirect_uri 必须与第三方登记的地址完全一致，否则提供方会拒绝
 	q := authURL.Query()
@@ -398,6 +403,9 @@ func oauthCallbackHandler(w http.ResponseWriter, r *http.Request) error {
 	if state != nil {
 		redirect = state.Redirect
 	}
+	// Cookie 匹配结果要在响应写出前算好；随后立即清除，避免残留到下一次登录。
+	cookieOK := oauthStateCookieMatches(r, q.Get("state"))
+	clearOAuthStateCookie(w, r)
 	// 第二步：第三方返回 error（用户取消/拒绝授权）优先报错，此时 state 已被消费
 	if errCode := strings.TrimSpace(q.Get("error")); errCode != "" {
 		desc := strings.TrimSpace(q.Get("error_description"))
@@ -409,6 +417,11 @@ func oauthCallbackHandler(w http.ResponseWriter, r *http.Request) error {
 	// 第三步：state 无效/过期视为 CSRF 或超时，直接终止
 	if !stateOK {
 		return oauthRedirectError(w, r, redirect, "OAuth2 登录状态已失效，请重新发起登录")
+	}
+	// state 有效但 Cookie 不匹配：说明回调链接不是当前浏览器发起的（登录 CSRF），
+	// 或用户换了浏览器/禁用了 Cookie，统一要求重新发起。
+	if !cookieOK {
+		return oauthRedirectError(w, r, redirect, "OAuth2 登录状态与当前浏览器不匹配，请重新发起登录")
 	}
 	code := strings.TrimSpace(q.Get("code"))
 	if code == "" {
@@ -585,6 +598,44 @@ func firstHeaderValue(raw string) string {
 		raw = raw[:i]
 	}
 	return strings.TrimSpace(raw)
+}
+
+// oauthCookieSecure 判断当前请求是否经 HTTPS（决定 state Cookie 的 Secure 属性）。
+// 与 requestBaseURL 使用同一来源，避免反代场景下 Secure 标记与外部地址不一致。
+func oauthCookieSecure(r *http.Request) bool {
+	return strings.HasPrefix(strings.ToLower(requestBaseURL(r)), "https://")
+}
+
+// setOAuthStateCookie 把 state 绑定到发起登录的浏览器。
+// 内存 state 只能防重放，不能阻止攻击者用自己的回调链接让受害者登录攻击者账号
+// （登录 CSRF）；回调是第三方发起的顶层 GET 导航，SameSite=Lax 的 Cookie 会携带。
+func setOAuthStateCookie(w http.ResponseWriter, r *http.Request, state string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: oauthStateCookie, Value: state, Path: "/api/auth/oauth",
+		MaxAge: int(oauthStateTTL.Seconds()), HttpOnly: true,
+		Secure: oauthCookieSecure(r), SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// clearOAuthStateCookie 删除 state Cookie；必须在写出响应头之前调用。
+func clearOAuthStateCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name: oauthStateCookie, Value: "", Path: "/api/auth/oauth",
+		MaxAge: -1, HttpOnly: true,
+		Secure: oauthCookieSecure(r), SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// oauthStateCookieMatches 判断回调请求携带的 Cookie 是否与 state 一致。
+func oauthStateCookieMatches(r *http.Request, state string) bool {
+	if state == "" {
+		return false
+	}
+	c, err := r.Cookie(oauthStateCookie)
+	if err != nil || c.Value == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(c.Value), []byte(state)) == 1
 }
 
 // oauthExchangeCode 用授权码向提供方换取 access_token。
@@ -897,12 +948,24 @@ func oauthFieldValue(data map[string]any, field string) string {
 
 var oauthUsernameBad = regexp.MustCompile(`[^A-Za-z0-9_.-]+`)
 
+// oauthReservedUsernames 是面板保留账号名，OAuth 自动创建绝不能占用：
+// admin 会在启动时被 SeedDefaultUsers 修复为完整管理员，agent 是 Agent 隧道机器账号。
+// 如果第三方账号能以同名自动建号，重启后就等于白拿一个管理员。
+var oauthReservedUsernames = map[string]bool{
+	"admin": true, "agent": true, "local": true,
+}
+
 // sanitizeOAuthUsername 把第三方用户名收敛到面板允许的账号字符集
 // （只留字母数字与 _ . -，其余替换为 -），并保证长度在 2-24 之间；raw 不可用时用 subject 兜底。
 // 生成的用户名仍需调用方做重名去重。
 func sanitizeOAuthUsername(raw, subject string) string {
 	s := oauthUsernameBad.ReplaceAllString(strings.TrimSpace(raw), "-")
 	s = strings.Trim(s, "-._")
+	if oauthReservedUsernames[strings.ToLower(s)] {
+		// 保留名加前缀而不是直接拒绝：第三方用户名确实可能叫 admin，但绝不能
+		// 生成与面板内置账号同名的本地用户。
+		s = "oauth-" + s
+	}
 	if len(s) < 2 {
 		s = "oauth-" + oauthUsernameBad.ReplaceAllString(strings.TrimSpace(subject), "-")
 		s = strings.Trim(s, "-._")
@@ -911,7 +974,7 @@ func sanitizeOAuthUsername(raw, subject string) string {
 		s = s[:24]
 	}
 	s = strings.Trim(s, "-._")
-	if len(s) < 2 {
+	if len(s) < 2 || oauthReservedUsernames[strings.ToLower(s)] {
 		s = "oauth-user"
 	}
 	return s

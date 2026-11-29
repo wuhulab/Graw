@@ -1791,7 +1791,7 @@ func dockerWSHandler(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, 401, map[string]any{"detail": "未认证"})
 		return
 	}
-	if IsDefaultPassword(u.PasswordHash()) || !HasPerm(u, "docker") {
+	if NeedsPasswordChange(u) || !HasPerm(u, "docker") {
 		WriteJSON(w, 403, map[string]any{"detail": "无权限"})
 		return
 	}
@@ -1818,6 +1818,8 @@ func dockerWSHandler(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
+	token := r.URL.Query().Get("token")
+	conn.watchRevocation(token)
 	client := &wsClient{conn: conn}
 	dockerHub.mu.Lock()
 	dockerHub.clients[client] = struct{}{}
@@ -1830,7 +1832,6 @@ func dockerWSHandler(w http.ResponseWriter, r *http.Request) {
 	case dockerHub.wake <- struct{}{}:
 	default:
 	}
-	token := r.URL.Query().Get("token")
 	lastCheck := time.Now()
 	defer func() {
 		dockerHub.mu.Lock()

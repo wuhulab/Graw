@@ -204,15 +204,6 @@ func CurrentNodeID() string {
 	return loadNodeStore().Current
 }
 
-// RequestNodeID 返回请求级节点：X-Graw-Node 头优先（统一面板按窗口聚焦节点下发），
-// 否则回落到宿主操作解析后的当前节点（可能已被 withNodeScope 覆盖）。
-func RequestNodeID(r *http.Request) string {
-	if v := strings.TrimSpace(r.Header.Get("X-Graw-Node")); v != "" {
-		return v
-	}
-	return resolvedNodeID()
-}
-
 // IsRemoteCurrent 当前（或请求级覆盖后）节点是否为远程 SSH 节点。
 // 宿主操作层用它决定走本地 os 还是远程 SSH 原语。
 func IsRemoteCurrent() bool {
@@ -249,9 +240,24 @@ type agentConfig struct {
 // 读取失败有意忽略：未配置 Agent 是正常状态。
 func loadAgentConfig() agentConfig {
 	cfg := agentConfig{Role: "admin", SecretRevealed: true}
-	_ = ReadJSON(DataPath("agent.json"), &cfg)
+	err := ReadJSON(DataPath("agent.json"), &cfg)
+	if err == nil {
+		// 文件存在且显式关闭时必须尊重该开关：否则 UI 关闭后 GRAW_AGENT_* 环境变量
+		// 会让 /api/agent/issue 继续可用，管理员以为已停用但机器鉴权入口仍在。
+		if !cfg.Enabled {
+			cfg.SecretRevealed = true
+			return cfg
+		}
+		if cfg.Key != "" && cfg.Secret != "" {
+			return cfg
+		}
+	} else if !IsNotExist(err) {
+		// 配置文件存在但损坏时 fail-closed：不能悄悄回落到环境变量继续开放 Agent 入口。
+		log.Printf("graw: 读取 Agent 配置失败，已禁用 Agent 接入: %v", err)
+		return agentConfig{Role: "admin", SecretRevealed: true}
+	}
 	if cfg.Key == "" || cfg.Secret == "" {
-		// 配置文件里没有成对密钥时，才考虑环境变量（兼容容器化一次性注入）。
+		// 配置文件不存在或尚未写入成对密钥时，才考虑环境变量（兼容容器化一次性注入）。
 		envKey := strings.TrimSpace(os.Getenv("GRAW_AGENT_KEY"))
 		envSecret := strings.TrimSpace(os.Getenv("GRAW_AGENT_SECRET"))
 		if envKey != "" && envSecret != "" {
@@ -576,9 +582,12 @@ func sshHostKeyCallback(addr string) ssh.HostKeyCallback {
 			}
 			return nil
 		}
-		// 首次见到该 host:port：记录指纹后才放行。
+		// 首次见到该 host:port：必须先成功落盘指纹再放行。
+		// 写入失败仍放行等于每次连接都重新 TOFU，中间人可持续冒充节点。
 		known[addr] = fp
-		_ = WriteJSONFile(path, known)
+		if err := WriteJSONFile(path, known); err != nil {
+			return fmt.Errorf("无法记录 SSH 主机密钥指纹（%s），已拒绝连接: %v", addr, err)
+		}
 		return nil
 	}
 }
@@ -807,26 +816,44 @@ func agentProxyRequestURI(r *http.Request) string {
 
 // proxyToAgent 把请求经 SSH 隧道转发到子节点，并把响应流式写回浏览器。
 // 上传直接流式读取 r.Body，下载边读边写，内存占用与文件大小无关。
-// 只透传 Content-Type / Accept 与 Authorization（agent JWT），
-// 不转发浏览器原始 token，避免把用户凭据留在子节点。
-func proxyToAgent(w http.ResponseWriter, r *http.Request, node map[string]any) {
+// injectAgentAuth 为 true 时注入子节点 agent JWT；custom/public 路由必须传 false，
+// 否则子节点会把请求当成管理员调用，绕过端点自身的插件令牌/面板令牌鉴权。
+// forwardPluginAuth 为 true 时透传调用方的 Authorization 与 X-Graw-Plugin-Id，
+// 让子节点的 pluginAuth 用自己的插件令牌校验（插件端点经 Agent 代理时必需）。
+// 无论哪种模式，都不会把浏览器原始 Authorization 当成管理员凭据使用。
+func proxyToAgent(w http.ResponseWriter, r *http.Request, node map[string]any, injectAgentAuth, forwardPluginAuth bool) {
 	// 复用池内 SSH，避免每个业务请求都重新握手。
 	client, err := pooledSSH(node, 15*time.Second)
 	if err != nil {
 		WriteJSON(w, 502, map[string]any{"detail": "Agent 代理失败，请检查子节点 Agent 状态"})
 		return
 	}
-	// 换取（或复用缓存中的）子节点 agent JWT。
-	token, err := agentToken(node, client)
-	if err != nil {
-		WriteJSON(w, 502, map[string]any{"detail": "Agent 代理失败，请检查子节点 Agent 状态"})
-		return
+	headers := map[string]string{}
+	if injectAgentAuth {
+		// 换取（或复用缓存中的）子节点 agent JWT。
+		token, err := agentToken(node, client)
+		if err != nil {
+			WriteJSON(w, 502, map[string]any{"detail": "Agent 代理失败，请检查子节点 Agent 状态"})
+			return
+		}
+		headers["Authorization"] = "Bearer " + token
+	} else if forwardPluginAuth {
+		// 插件令牌只由子节点校验；主面板不解析、不缓存。
+		// 头值再剔除 CR/LF：openAgentConn 是手写 HTTP 请求行，不能让头值伪造额外头部。
+		safeHeader := func(s string) string {
+			return strings.ReplaceAll(strings.ReplaceAll(s, "\r", ""), "\n", "")
+		}
+		if auth := safeHeader(strings.TrimSpace(r.Header.Get("Authorization"))); auth != "" {
+			headers["Authorization"] = auth
+		}
+		if pid := safeHeader(strings.TrimSpace(r.Header.Get("X-Graw-Plugin-Id"))); pid != "" {
+			headers["X-Graw-Plugin-Id"] = pid
+		}
 	}
 	port := intOf(node["agent_port"])
 	if port == 0 {
 		port = defaultAgentPort
 	}
-	headers := map[string]string{"Authorization": "Bearer " + token}
 	if ct := r.Header.Get("Content-Type"); ct != "" && r.ContentLength > 0 {
 		headers["Content-Type"] = ct
 	}
@@ -1002,66 +1029,155 @@ func matchRoutePattern(pattern, path string) bool {
 	return len(ps) == len(xs)
 }
 
-// proxyAuthGuard 在转发前于主面板做与业务路由等价的鉴权。
+// isNetmapProxyPath 判断是否为内网映射代理路径（该端点允许 iframe 用 __graw_token 查询参数鉴权）。
+func isNetmapProxyPath(path string) bool {
+	return strings.HasPrefix(strings.TrimRight(path, "/"), "/api/netmap/proxy/")
+}
+
+// netmapProxyUser 用面板凭据认证 netmap 代理调用者：
+// 优先标准 Bearer；Bearer 无效时回退到 __graw_token 查询参数（与 netmapProxyHandler 一致）。
+func netmapProxyUser(r *http.Request) (User, *HTTPError) {
+	var bearerErr *HTTPError
+	if BearerToken(r) != "" {
+		u, herr := Authenticate(r, true)
+		if herr == nil {
+			return u, nil
+		}
+		bearerErr = herr
+	}
+	token := strings.TrimSpace(r.URL.Query().Get("__graw_token"))
+	if token == "" {
+		if bearerErr != nil {
+			return nil, bearerErr
+		}
+		return nil, NewHTTPError(401, "未登录或令牌无效")
+	}
+	claims := DecodeToken(token)
+	if claims == nil {
+		return nil, NewHTTPError(401, "未登录或令牌无效")
+	}
+	u, err := GetUser(claims.Subject)
+	if err != nil || u == nil || claims.TV != u.Int("token_version") ||
+		!SessionActive(claims.Sid) || NeedsPasswordChange(u) {
+		return nil, NewHTTPError(401, "未登录或令牌无效")
+	}
+	return u, nil
+}
+
+// proxyCustomAuth 处理 custom 路由的代理前置鉴权，返回「是否可注入子节点 agent JWT」。
+//
+// Why：子节点会无条件信任主面板注入的 agent 管理员 JWT。若 custom 路由一律跳过本机鉴权
+// 又注入该 JWT，未登录者就能借隧道调用子节点的 netmap 代理、WAF 日志等端点。
+// 因此这里按端点语义区分：
+//   - netmap 代理：必须在本机验明面板身份与 netmap 权限，验过后注入（子节点只认 Bearer）；
+//   - WAF 日志上报：插件令牌直接透传由子节点校验；面板 Bearer 则本机验明 sites 权限后注入；
+//   - 其它 custom（插件 / 订阅 / Agent 签名）：不注入，交由端点自身凭据鉴权。
+func (a *App) proxyCustomAuth(r *http.Request, path string) (bool, *HTTPError) {
+	if isNetmapProxyPath(path) {
+		u, herr := netmapProxyUser(r)
+		if herr != nil {
+			return false, herr
+		}
+		if !HasPerm(u, "netmap") {
+			return false, NewHTTPError(403, "需要 netmap 模块权限")
+		}
+		return true, nil
+	}
+	// 插件协议信息是公开只读端点，不依赖任何凭据。
+	if path == "/api/op/protocol" {
+		return false, nil
+	}
+	// 插件令牌走 X-Graw-Plugin-Id + Bearer，令牌本身不是面板 JWT，不能交给 Authenticate。
+	if strings.TrimSpace(r.Header.Get("X-Graw-Plugin-Id")) != "" {
+		return false, nil
+	}
+	if path == "/api/waf/logs/record" {
+		if BearerToken(r) == "" {
+			return false, NewHTTPError(401, "未认证")
+		}
+		u, herr := Authenticate(r, true)
+		if herr != nil {
+			return false, herr
+		}
+		if !HasPerm(u, "sites") {
+			return false, NewHTTPError(403, "需要 sites 模块权限")
+		}
+		return true, nil
+	}
+	// 其余 custom 端点都必须带插件身份头；匿名请求直接拒绝，
+	// 不要先建 SSH 隧道再让子节点返回 401（避免匿名者消耗隧道连接）。
+	return false, NewHTTPError(401, "未认证")
+}
+
+// proxyAuthGuard 在转发前于主面板做与业务路由等价的鉴权，并返回是否注入 agent JWT。
 // Why：子节点 Agent 以管理员权限执行请求，若不在本机先校验，受限用户可借隧道越权。
-// 规则：public/custom 端点交由子节点自行鉴权；其余未登录/默认密码拒绝；
-// 完整管理员放行；受限管理员要求命中该路由声明的模块权限，否则只允许公共只读白名单。
-func (a *App) proxyAuthGuard(r *http.Request, path string) *HTTPError {
+// 规则：public 端点不注入；custom 端点按 proxyCustomAuth 的语义安全注入；
+// 其余未登录/默认密码拒绝；完整管理员放行；受限管理员要求命中该路由声明的模块权限，
+// 否则只允许公共只读白名单。
+func (a *App) proxyAuthGuard(r *http.Request, path string) (bool, *HTTPError) {
 	info := a.routeInfoFor(r.Method, path)
-	// 公开端点（应用图标等）与自定义鉴权端点（插件令牌 / Agent 密钥）不依赖 Bearer，
-	// 不能在这里用 Authenticate 拦掉，否则它们在当前节点为 Agent 节点时会全部 401。
-	if info != nil && (info.Public || info.Custom) {
-		return nil
+	// 公开资源（应用图标等）本身不需要登录；但经 Agent 隧道转发时会建立 SSH 连接，
+	// 必须要求已登录，避免匿名者把公开端点当成隧道资源放大器。图标只在登录后的
+	// 应用商店窗口使用，登录页不依赖它。
+	if info != nil && info.Public {
+		if _, herr := Authenticate(r, false); herr != nil {
+			return false, herr
+		}
+		return false, nil
+	}
+	// 自定义鉴权端点（插件令牌 / Agent 密钥 / netmap iframe）按端点语义处理。
+	if info != nil && info.Custom {
+		return a.proxyCustomAuth(r, path)
 	}
 	// failClosedOnDefault=true：默认密码账号不允许经隧道操作子节点。
 	u, err := Authenticate(r, true)
 	if err != nil {
-		return err
+		return false, err
 	}
 	// API Key 经隧道代理时同样要按 scope 收窄：这里不走 route()，
 	// 若不显式判定，持有任意 scope 的 Key 可借完整管理员 owner 越权访问子节点。
 	if _, isAPIKey := u["_api_key_id"]; isAPIKey {
 		if strings.HasPrefix(path, "/api/auth") || strings.HasPrefix(path, "/api/apikeys") {
-			return NewHTTPError(403, "API Key 不能访问账户或密钥管理接口")
+			return false, NewHTTPError(403, "API Key 不能访问账户或密钥管理接口")
 		}
 		switch {
 		case info != nil && info.Admin && !apiKeyScopeAllows(u, "admin"):
-			return NewHTTPError(403, "该 API Key 没有面板管理权限")
+			return false, NewHTTPError(403, "该 API Key 没有面板管理权限")
 		case info != nil && len(info.Modules) > 0 && !apiKeyScopeAllowsAny(u, info.Modules):
-			return NewHTTPError(403, "该 API Key 没有 "+strings.Join(info.Modules, "/")+" scope")
+			return false, NewHTTPError(403, "该 API Key 没有 "+strings.Join(info.Modules, "/")+" scope")
 		case info == nil || (!info.Admin && len(info.Modules) == 0):
 			// 没有模块归属的登录态接口只对 "*" 开放，避免 scope 被绕过。
 			if !apiKeyScopeAllows(u, "*") {
-				return NewHTTPError(403, "该 API Key 没有全部模块 scope")
+				return false, NewHTTPError(403, "该 API Key 没有全部模块 scope")
 			}
 		}
 	}
 	if u.Role() != "admin" {
 		// 非管理员只放行公共只读端点，其余一律 403。
 		if !proxyReadonlyAllow(path, r.Method) {
-			return NewHTTPError(403, "需要管理员权限")
+			return false, NewHTTPError(403, "需要管理员权限")
 		}
-		return nil
+		return true, nil
 	}
 	if set, full := UserPerms(u); !full {
 		// 受限管理员：按该路由声明的模块权限判定；仅管理员路由直接拒绝。
 		if info != nil && info.Admin {
-			return NewHTTPError(403, "需要管理员权限")
+			return false, NewHTTPError(403, "需要管理员权限")
 		}
 		if info != nil && len(info.Modules) > 0 {
 			for _, m := range info.Modules {
 				if set[m] {
-					return nil
+					return true, nil
 				}
 			}
-			return NewHTTPError(403, "需要 "+strings.Join(info.Modules, "/")+" 模块权限")
+			return false, NewHTTPError(403, "需要 "+strings.Join(info.Modules, "/")+" 模块权限")
 		}
 		// 路由未声明模块权限：退回公共只读白名单，宁严勿松。
 		if !proxyReadonlyAllow(path, r.Method) {
-			return NewHTTPError(403, "需要管理员权限")
+			return false, NewHTTPError(403, "需要管理员权限")
 		}
 	}
-	return nil
+	return true, nil
 }
 
 // maybeAgentProxy 在「当前（或请求级）节点是已配置 Agent 的远程 SSH 节点」时，
@@ -1081,7 +1197,14 @@ func (a *App) maybeAgentProxy(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	store := loadNodeStore()
-	nodeID := RequestNodeID(r)
+	// X-Graw-Node 由客户端控制，只有已认证请求才允许用它切换代理目标；
+	// 否则未登录者可以借该头把任意 custom 请求引到 Agent 子节点（扩大攻击面/触发隧道连接）。
+	nodeID := CurrentNodeID()
+	if h := strings.TrimSpace(r.Header.Get("X-Graw-Node")); h != "" {
+		if _, herr := Authenticate(r, false); herr == nil {
+			nodeID = h
+		}
+	}
 	node, ok := store.Nodes[nodeID]
 	if !ok {
 		// 未知节点回落到本机，避免拼错的 X-Graw-Node 把请求发到意外主机。
@@ -1096,13 +1219,22 @@ func (a *App) maybeAgentProxy(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	// 先在本机完成等价鉴权再代理，防止受限用户借隧道越权到子节点的管理员接口。
-	if err := a.proxyAuthGuard(r, path); err != nil {
-		writeErr(w, err)
+	// injectAgentAuth 只在确认调用者有权访问该路由后为 true：custom/public 路由
+	// 若注入 agent 管理员令牌，等于绕过端点自身的鉴权。
+	injectAgentAuth, herr := a.proxyAuthGuard(r, path)
+	if herr != nil {
+		writeErr(w, herr)
 		return true
 	}
+	// 插件端点不注入 agent 令牌，但必须把插件自己的凭据透传给子节点校验，
+	// 否则 /api/op/* 与 WAF 日志上报经 Agent 代理会被子节点当成未认证请求。
+	// 只对 custom 路由透传，避免把插件令牌带到公开端点或普通业务接口。
+	info := a.routeInfoFor(r.Method, path)
+	forwardPluginAuth := !injectAgentAuth && info != nil && info.Custom &&
+		strings.TrimSpace(r.Header.Get("X-Graw-Plugin-Id")) != ""
 	// 流式转发：大上传/下载不再整包驻留内存，失败统一 502，
 	// 避免把子节点内部错误细节（含地址/凭据线索）暴露给前端。
-	proxyToAgent(w, r, node)
+	proxyToAgent(w, r, node, injectAgentAuth, forwardPluginAuth)
 	return true
 }
 
@@ -1118,6 +1250,9 @@ func bridgeAgentWS(w http.ResponseWriter, r *http.Request, node map[string]any, 
 		return
 	}
 	defer browser.Close()
+	// 桥接后的连接可能长时间只接收子节点推送；仍需按面板会话周期性复检，
+	// 否则改密/踢出后旧浏览器连接会一直借用子节点的 agent 管理员令牌。
+	browser.watchRevocation(r.URL.Query().Get("token"))
 	client, err := pooledSSH(node, 15*time.Second)
 	if err != nil {
 		_ = browser.WriteText([]byte("\r\n[Agent 连接失败] " + err.Error() + "\r\n"))

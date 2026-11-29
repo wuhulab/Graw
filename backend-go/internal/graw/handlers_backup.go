@@ -539,9 +539,10 @@ func taskTarget(data, task map[string]any) string {
 }
 
 func backupPathIsData(p string) bool {
-	// 与文件管理共用多视角判定：容器部署下备份路径是宿主机视角，
-	// 只比对容器内 data 路径会允许把 secret.key / users.json 打进备份。
-	return pathInDataDir(p)
+	// 与文件管理共用多视角 + 软链解析判定：容器部署下备份路径是宿主机视角，
+	// 只比对容器内 data 路径会允许把 secret.key / users.json 打进备份，
+	// 经软链目录（/tmp/x -> data）也会漏判。
+	return dataDirGuardMatch(p)
 }
 
 func validateBackupSource(p string) (string, error) {
@@ -823,6 +824,8 @@ func backupSyncCron(task map[string]any) error {
 				continue
 			}
 			oldCommand := str(c["command"])
+			oldSchedule := str(c["schedule"])
+			oldEnabled := boolOfDefault(c["enabled"], true)
 			c["schedule"], c["command"], c["name"], c["enabled"] = schedule, command, name, true
 			if windowsTarget() {
 				if err := syncWindowsTask(c, true); err != nil {
@@ -830,11 +833,13 @@ func backupSyncCron(task map[string]any) error {
 				}
 			} else {
 				current, preserved := listLinuxCron()
-				filtered := []map[string]any{}
-				for _, item := range current {
-					if str(item["command"]) != oldCommand && str(item["command"]) != command {
-						filtered = append(filtered, item)
-					}
+				// 只按旧调度+旧命令移除本任务的那一行：原来按命令批量过滤会把
+				// 共用同一命令的其它面板任务的调度行一起删掉。
+				filtered := removeOneCronLine(current, oldSchedule, oldCommand, oldEnabled)
+				// 改名/改目标后命令可能变化：若新命令已有历史遗留行，精确移除一条再追加，
+				// 避免同一任务出现两条相同调度导致重复执行。
+				if command != oldCommand {
+					filtered = removeExactCronLine(filtered, schedule, command)
 				}
 				filtered = append(filtered, map[string]any{"schedule": schedule, "command": command, "enabled": true})
 				if err := rewriteLinuxCron(filtered, preserved); err != nil {
@@ -871,19 +876,12 @@ func backupDeleteCron(id string) {
 		runCommand(15*time.Second, "schtasks", "/delete", "/tn", str(target["name"]), "/f")
 		return
 	}
-	command := str(target["command"])
-	res := HostCmd(10*time.Second, "crontab", "-l")
-	if res.Code != 0 {
-		return
-	}
-	lines := []string{}
-	for _, line := range strings.Split(res.Stdout, "\n") {
-		if strings.TrimSpace(line) == "" || strings.Contains(line, command) {
-			continue
-		}
-		lines = append(lines, line)
-	}
-	_ = HostCmdInput(15*time.Second, strings.Join(lines, "\n")+"\n", "crontab", "-")
+	// 按调度+命令精确删除面板写入的那一行：原来的 strings.Contains 会把
+	// 命令恰好是其他任务前缀的手工调度行一起删掉（例如 "echo hi" 命中 "echo hi2"）。
+	crons, preserved := listLinuxCron()
+	kept = removeOneCronLine(crons, str(target["schedule"]), str(target["command"]),
+		boolOfDefault(target["enabled"], true))
+	_ = rewriteLinuxCron(kept, preserved)
 }
 
 func int64of(v any) int64 { return int64Of(v) }
@@ -1399,11 +1397,63 @@ func applyAllFirewallRules(data map[string]any) {
 	}
 }
 
+// snapshotKindModule 把配置文件快照的 kind 映射到对应业务模块。
+// 快照内容可能含 AI 密钥 / DNS 令牌 / 面板安全设置等敏感信息，
+// 只持有 backup 权限的受限管理员不能跨模块读取。
+// 返回空串表示「面板自身配置」，仅完整管理员可访问。
+func snapshotKindModule(kind string) string {
+	switch kind {
+	case "ai-config":
+		return "ai"
+	case "app-compose":
+		return "appstore"
+	case "cron-scripts", "cron":
+		return "cron"
+	case "compose-templates":
+		return "docker"
+	case "files-favorites", "file-notes":
+		return "files"
+	case "firewall":
+		return "firewall"
+	case "waf", "sites", "dns-accounts":
+		return "sites"
+	default:
+		return ""
+	}
+}
+
+// snapshotAllowed 判断当前用户是否可以查看/回滚该 kind 的快照。
+func snapshotAllowed(u User, kind string) bool {
+	module := snapshotKindModule(kind)
+	if module == "" {
+		return IsFullAdmin(u)
+	}
+	return IsFullAdmin(u) || HasPerm(u, module)
+}
+
 func registerRollbackRoutes(a *App) {
 	a.Get("/api/rollback", perm("backup"), func(w http.ResponseWriter, r *http.Request) error {
 		kind := strings.TrimSpace(r.URL.Query().Get("kind"))
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-		items := listSnapshots(kind, limit)
+		if limit < 1 {
+			limit = 100
+		}
+		if limit > 500 {
+			limit = 500
+		}
+		u := CurrentUser(r)
+		// 先按上限全量读取再过滤：否则被隐藏的其它模块快照会占满 limit，
+		// 让用户看不到自己有权访问的条目。
+		items := []map[string]any{}
+		for _, item := range listSnapshots(kind, 500) {
+			if !snapshotAllowed(u, str(item["kind"])) {
+				continue
+			}
+			items = append(items, item)
+			if len(items) >= limit {
+				break
+			}
+		}
 		return WriteJSON(w, 200, map[string]any{"items": items, "total": len(items)})
 	})
 	a.Get("/api/rollback/{s_id}", perm("backup"), func(w http.ResponseWriter, r *http.Request) error {
@@ -1411,6 +1461,9 @@ func registerRollbackRoutes(a *App) {
 		snap, _ := findSnapshot(id)
 		if snap == nil {
 			return NewHTTPError(404, "快照不存在")
+		}
+		if !snapshotAllowed(CurrentUser(r), str(snap["kind"])) {
+			return NewHTTPError(403, "无权查看该模块的配置快照")
 		}
 		return WriteJSON(w, 200, map[string]any{
 			"id": str(snap["id"]), "kind": str(snap["kind"]),
@@ -1425,12 +1478,18 @@ func registerRollbackRoutes(a *App) {
 		if snap == nil {
 			return NewHTTPError(404, "快照不存在或内容非法")
 		}
+		kind := str(snap["kind"])
+		if !snapshotAllowed(CurrentUser(r), kind) {
+			return NewHTTPError(403, "无权回滚该模块的配置快照")
+		}
 		raw, err := base64.StdEncoding.DecodeString(str(snap["content_b64"]))
 		if err != nil {
 			return NewHTTPError(404, "快照不存在或内容非法")
 		}
 		filePath := str(snap["file_path"])
-		if filePath == "" {
+		if filePath == "" || !pathInDataDir(filePath) {
+			// 快照只允许写回 data 目录内的配置；file_path 被篡改时直接拒绝，
+			// 防止经快照文件把任意内容写到系统路径。
 			return NewHTTPError(404, "快照不存在或内容非法")
 		}
 		// 与 CaptureSnapshot 对应：配置快照写回 data 目录内的文件，
@@ -1442,7 +1501,6 @@ func registerRollbackRoutes(a *App) {
 		if werr := os.WriteFile(real, raw, 0o644); werr != nil {
 			return NewHTTPError(500, "写回配置失败: "+werr.Error())
 		}
-		kind := str(snap["kind"])
 		switch kind {
 		case "site", "sites", "waf":
 			reloadIfNginx()
@@ -1463,6 +1521,9 @@ func registerRollbackRoutes(a *App) {
 		snap, path := findSnapshot(id)
 		if snap == nil || path == "" {
 			return NewHTTPError(404, "快照不存在")
+		}
+		if !snapshotAllowed(CurrentUser(r), str(snap["kind"])) {
+			return NewHTTPError(403, "无权删除该模块的配置快照")
 		}
 		_ = os.Remove(path)
 		AuditRecord("删除配置快照", CurrentUser(r).Username(), ClientIP(r), "id="+id)

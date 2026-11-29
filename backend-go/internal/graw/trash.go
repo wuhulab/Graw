@@ -157,7 +157,16 @@ func trashMetaPath() string {
 	return HostPathJoin(TrashRoot(), ".graw_trash.json")
 }
 
-// loadTrashItems 读取回收站清单：远程节点用 HostReadBytes（cat），本地直接读文件。
+// trashMetaRealPath 返回回收站清单在「当前进程文件系统」中的实际路径。
+// trashMetaPath 是宿主机视角路径：容器部署下必须经 HostPath 映射到 /host 挂载点，
+// 否则清单会写进容器临时层（容器重建即丢失），与回收站里的文件不在同一位置。
+func trashMetaRealPath() string {
+	return HostPath(trashMetaPath())
+}
+
+// loadTrashItems 读取回收站清单：远程节点用 HostReadBytes（cat），本地读映射后的实际路径。
+// 兼容旧版本写在容器本地路径（未映射）的清单：宿主机挂载点不存在时回退读旧路径，
+// 下一次保存会把条目整体迁移到新位置。
 // 文件不存在、内容损坏或 Items 为 nil 时统一返回空切片（不返回 nil，方便直接序列化）。
 func loadTrashItems() []TrashItem {
 	var meta trashMeta
@@ -169,8 +178,17 @@ func loadTrashItems() []TrashItem {
 		if json.Unmarshal(b, &meta) != nil {
 			return []TrashItem{}
 		}
-	} else if err := ReadJSON(trashMetaPath(), &meta); err != nil {
-		return []TrashItem{}
+	} else {
+		real := trashMetaRealPath()
+		if err := ReadJSON(real, &meta); err != nil {
+			// 损坏的清单按空表处理，避免把解析到一半的条目回给调用方。
+			meta = trashMeta{}
+			// 仅当映射后的路径与旧版写入路径确实不同（容器部署）时才回退读旧路径；
+			// 用 pathOrFileClean 比较，避免 Windows 上斜杠风格差异导致同一文件被判成两份。
+			if legacy := trashMetaPath(); pathOrFileClean(legacy) != pathOrFileClean(real) && IsNotExist(err) {
+				_ = ReadJSON(legacy, &meta)
+			}
+		}
 	}
 	if meta.Items == nil {
 		return []TrashItem{}
@@ -179,8 +197,10 @@ func loadTrashItems() []TrashItem {
 }
 
 // saveTrashItems 覆盖写回收站清单（失败仅忽略，属尽力而为）。
-// 远程节点以 0600 写入远端文件；本地走 WriteJSONFile（原子替换 + 0600）。
-// 注意：写失败不会回滚已移动的文件，条目会从清单中丢失。
+// 远程节点以 0600 写入远端文件；本地写入映射后的宿主机挂载点，保证容器重建后清单仍在。
+// 旧版本遗留在容器本地路径的清单不主动删除（可能与其他挂载视角重叠），
+// 之后读取始终优先新位置，容器重建时旧文件自然消失。
+// 写失败不会回滚已移动的文件，条目会从清单中丢失。
 func saveTrashItems(items []TrashItem) {
 	if items == nil {
 		items = []TrashItem{}
@@ -192,7 +212,8 @@ func saveTrashItems(items []TrashItem) {
 		}
 		return
 	}
-	if err := WriteJSONFile(trashMetaPath(), trashMeta{Version: 1, Items: items}); err != nil {
+	real := trashMetaRealPath()
+	if err := WriteJSONFile(real, trashMeta{Version: 1, Items: items}); err != nil {
 		log.Printf("graw: 写入回收站清单失败: %v", err)
 	}
 }

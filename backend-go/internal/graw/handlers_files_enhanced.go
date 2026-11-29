@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"hash"
 	"net/http"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -143,12 +142,10 @@ func moveFile(src, dstDir string) (string, error) {
 		return "", NewHTTPError(400, "源与目标目录相同")
 	}
 	// 禁止把目录移动到它自己的子目录里，否则 HostRename 会产生半移动状态。
-	if HostIsDir(srcPath) {
-		cleanSrc := filepath.Clean(srcPath) + string(filepath.Separator)
-		cleanDst := filepath.Clean(dirPath) + string(filepath.Separator)
-		if strings.HasPrefix(cleanDst, cleanSrc) {
-			return "", NewHTTPError(400, "不能把目录移动到它自己的子目录")
-		}
+	// 必须用 hostPathContains：Windows 控制端 + Linux 远程节点时 filepath 的分隔符
+	// 与路径风格都不适用，会把「目录移入自身子目录」误判为合法。
+	if HostIsDir(srcPath) && hostPathContains(srcPath, dirPath) {
+		return "", NewHTTPError(400, "不能把目录移动到它自己的子目录")
 	}
 	dst := HostPathJoin(dirPath, HostBase(srcPath))
 	if HostExists(dst) {

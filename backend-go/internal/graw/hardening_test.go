@@ -10,12 +10,17 @@ package graw
 // 这些用例不依赖网络与外部命令，可在任意平台执行。
 
 import (
+	"crypto/hmac"
+	"crypto/sha1"
+	"encoding/binary"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestRefuseCriticalDeleteBlocksSystemPaths 验证根目录与一级系统目录被拒绝。
@@ -207,5 +212,458 @@ func TestBackupCronCommandExpandsDate(t *testing.T) {
 	}
 	if strings.Contains(cmd, "'/backup/my_site_$(date") {
 		t.Errorf("日期表达式被单引号包裹，不会展开：\n%s", cmd)
+	}
+}
+
+// TestRemoveOneCronLineMatchesSchedule 验证编辑/删除任务只移除对应的调度行。
+// 同命令不同调度的任务、以及停用任务都不应误删其它任务的 crontab 行。
+func TestRemoveOneCronLineMatchesSchedule(t *testing.T) {
+	line := func(schedule, command string) map[string]any {
+		return map[string]any{"schedule": schedule, "command": command, "enabled": true}
+	}
+	crons := []map[string]any{
+		line("0 1 * * *", "echo hi"),
+		line("0 2 * * *", "echo hi"),
+		line("0 3 * * *", "echo hi2"),
+	}
+	kept := removeOneCronLine(crons, "0 2 * * *", "echo hi", true)
+	if len(kept) != 2 {
+		t.Fatalf("应只删除一条，实际剩余 %d 条: %+v", len(kept), kept)
+	}
+	if str(kept[0]["schedule"]) != "0 1 * * *" || str(kept[1]["schedule"]) != "0 3 * * *" {
+		t.Errorf("删除了错误的调度行: %+v", kept)
+	}
+	// 停用任务不在 crontab 中，不能删掉同命令的其它任务。
+	if got := removeOneCronLine(crons, "0 1 * * *", "echo hi", false); len(got) != len(crons) {
+		t.Errorf("停用任务不应删除任何调度行，实际剩余 %d 条", len(got))
+	}
+	// 历史数据里调度被手工改过：启用任务退回按命令删除一条。
+	if got := removeOneCronLine(crons, "0 9 * * *", "echo hi", true); len(got) != 2 {
+		t.Errorf("找不到精确调度时应按命令回退删除一条，实际剩余 %d 条", len(got))
+	}
+}
+
+// TestCronExactLineHelpers 验证导入/同步使用的精确匹配 helper：
+// 找不到完全一致的调度行时必须保持原样，避免误删其它任务的同命令行。
+func TestCronExactLineHelpers(t *testing.T) {
+	line := func(schedule, command string) map[string]any {
+		return map[string]any{"schedule": schedule, "command": command, "enabled": true}
+	}
+	crons := []map[string]any{
+		line("0 1 * * *", "echo hi"),
+		line("0 2 * * *", "echo hi"),
+	}
+	if got := removeExactCronLine(crons, "0 9 * * *", "echo hi"); len(got) != 2 {
+		t.Errorf("调度不匹配时不应删除任何行，实际剩余 %d 条", len(got))
+	}
+	if got := removeExactCronLine(crons, "0 2 * * *", "echo hi"); len(got) != 1 || str(got[0]["schedule"]) != "0 1 * * *" {
+		t.Errorf("应只删除精确匹配的一行: %+v", got)
+	}
+	if !cronLineExists(crons, "0 1 * * *", "echo hi") {
+		t.Error("cronLineExists 未识别已存在的调度行")
+	}
+	if cronLineExists(crons, "0 1 * * *", "echo hi2") {
+		t.Error("cronLineExists 对不存在的命令返回 true")
+	}
+}
+
+// vpnTestConfig 返回一份最小可用的 VPN 配置，供 YAML/状态用例复用。
+func vpnTestConfig() map[string]any {
+	return map[string]any{
+		"enabled": true, "portForward": true, "globalProxy": false, "lowPower": true,
+		"idleMinutes": 15, "mixedPort": 7890, "controllerPort": 9097, "controllerSecret": "s3cret",
+		"nodes": []any{
+			map[string]any{"name": "n1", "type": "ss", "server": "1.2.3.4", "port": 8388, "cipher": "aes-256-gcm", "password": "p"},
+		},
+		"forwards": []any{
+			map[string]any{"listenPort": 13306, "targetHost": "127.0.0.1", "targetPort": 3306, "viaProxy": true},
+		},
+	}
+}
+
+// TestVPNSubscriptionRulesRespectPolicy 验证订阅分流规则与前端策略一致：
+// 仅端口转发端口走 VPN、全局代理关闭时兜底必须直连。
+func TestVPNSubscriptionRulesRespectPolicy(t *testing.T) {
+	data := vpnTestConfig()
+	out := vpnSubscriptionYAML(data)
+	if !strings.Contains(out, "  - DST-PORT,13306,PROXY") {
+		t.Errorf("端口转发规则缺失：\n%s", out)
+	}
+	if !strings.Contains(out, "  - MATCH,DIRECT") || strings.Contains(out, "  - MATCH,PROXY") {
+		t.Errorf("未开启全局代理时兜底规则应为直连：\n%s", out)
+	}
+	// 全局代理开启后才允许 MATCH 走 VPN。
+	data["globalProxy"] = true
+	if out := vpnSubscriptionYAML(data); !strings.Contains(out, "  - MATCH,PROXY") {
+		t.Errorf("开启全局代理后缺少 MATCH,PROXY：\n%s", out)
+	}
+	// 无节点时端口转发也不能指向不存在的 PROXY 组。
+	data = vpnTestConfig()
+	data["nodes"] = []any{}
+	out = vpnSubscriptionYAML(data)
+	if !strings.Contains(out, "  - DST-PORT,13306,DIRECT") {
+		t.Errorf("无节点时端口转发应回退直连：\n%s", out)
+	}
+	if !strings.Contains(out, "proxies: []") {
+		t.Errorf("无节点时应输出空 proxies：\n%s", out)
+	}
+}
+
+// TestVPNCoreConfigHasControllerAndListeners 验证核心配置包含控制器与端口转发 listeners。
+// 缺少 external-controller 时看门狗查不到活跃连接，会在使用中误停核心。
+func TestVPNCoreConfigHasControllerAndListeners(t *testing.T) {
+	out := vpnCoreYAML(vpnTestConfig())
+	for _, want := range []string{
+		`external-controller: "127.0.0.1:9097"`,
+		`secret: "s3cret"`,
+		"listeners:",
+		`target: "127.0.0.1:3306"`,
+		`proxy: "PROXY"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("核心配置缺少 %q：\n%s", want, out)
+		}
+	}
+}
+
+// TestVPNStatusFrontendFields 验证状态接口包含前端徽标/空闲提示依赖的字段。
+func TestVPNStatusFrontendFields(t *testing.T) {
+	data := vpnTestConfig()
+	status := vpnStatus(data)
+	if str(status["status"]) != "stopped" {
+		t.Errorf("未运行时 status 应为 stopped，实际 %v", status["status"])
+	}
+	if intOf(status["idleMinutes"]) != 15 || intOf(status["nodeCount"]) != 1 || intOf(status["forwardCount"]) != 1 {
+		t.Errorf("状态缺少前端依赖的统计字段: %+v", status)
+	}
+	if _, ok := status["idleSeconds"]; !ok {
+		t.Errorf("状态缺少 idleSeconds: %+v", status)
+	}
+	data["enabled"] = false
+	if got := str(vpnStatus(data)["status"]); got != "disabled" {
+		t.Errorf("总开关关闭时 status 应为 disabled，实际 %s", got)
+	}
+}
+
+// TestValidateVPNConfigRejectsBadEntries 验证保存配置时的输入校验。
+func TestValidateVPNConfigRejectsBadEntries(t *testing.T) {
+	if err := validateVPNConfig(vpnTestConfig()); err != nil {
+		t.Errorf("合法配置不应被拒绝: %v", err)
+	}
+	cases := []map[string]any{
+		{"mixedPort": 80},
+		{"nodes": []any{map[string]any{"name": "", "type": "ss", "server": "1.2.3.4", "port": 8388}}},
+		{"nodes": []any{map[string]any{"name": "n", "type": "unknown", "server": "1.2.3.4", "port": 8388}}},
+		{"nodes": []any{
+			map[string]any{"name": "n", "type": "ss", "server": "1.2.3.4", "port": 8388},
+			map[string]any{"name": "n", "type": "ss", "server": "1.2.3.5", "port": 8388},
+		}},
+		{"forwards": []any{map[string]any{"listenPort": 80, "targetHost": "127.0.0.1", "targetPort": 3306}}},
+		{"forwards": []any{map[string]any{"listenPort": 13306, "targetHost": "bad host", "targetPort": 3306}}},
+	}
+	for i, req := range cases {
+		if err := validateVPNConfig(req); err == nil {
+			t.Errorf("非法配置 #%d 未被拒绝: %+v", i, req)
+		}
+	}
+}
+
+// TestNSValidatePathRejectsTraversal 验证网络储存逻辑路径不能越出连接配置的 base。
+// 攻击者可利用 ..、反斜杠与百分号编码（含双重编码）让 WebDAV/S3/SMB/FTP
+// 在服务端规范化后跳出 base/共享/桶。
+func TestNSValidatePathRejectsTraversal(t *testing.T) {
+	bad := []string{
+		"/a/../b", "..", "a/../../b", `a\..\b`, "/..", "/a/..",
+		"/%2e%2e/secret", "/%252e%252e/secret", "/%2E%2E/secret",
+		"/a/%2e./b", "/.. /b", "/a%5c..%5cb",
+	}
+	for _, p := range bad {
+		if err := nsValidatePath(p); err == nil {
+			t.Errorf("nsValidatePath(%q) 应被拒绝，实际放行", p)
+		}
+	}
+	good := []string{"", "/", "/a/b", "/中文/文件.txt", "/a..b", "/a/.../b", "/dir/.hidden"}
+	for _, p := range good {
+		if err := nsValidatePath(p); err != nil {
+			t.Errorf("nsValidatePath(%q) 不应被拒绝: %v", p, err)
+		}
+	}
+}
+
+// TestCreateArchiveRejectsSelfInclusion 验证压缩包不能写进被压缩目录。
+// 否则先截断目标文件、再遍历目录时会把正在写入的归档读进去，可能无限增长写满磁盘。
+func TestCreateArchiveRejectsSelfInclusion(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(dir, "out.zip")
+	if err := createArchive(archive, []string{dir}, "zip"); err == nil {
+		t.Fatal("压缩包保存在被压缩目录内时应被拒绝")
+	}
+	if Exists(archive) {
+		t.Fatal("被拒绝时不应创建压缩包")
+	}
+	if err := createArchive(archive, []string{filepath.Join(dir, "a.txt")}, "zip"); err != nil {
+		t.Fatalf("正常压缩应成功: %v", err)
+	}
+}
+
+// TestNetmapSanitizeReferer 验证代理转发前从 Referer 中剥离面板 JWT。
+// 浏览器会把含 __graw_token 的代理页面地址作为子资源 Referer，直接透传会把
+// 完整管理员令牌交给被代理的内部服务。
+func TestNetmapSanitizeReferer(t *testing.T) {
+	in := "http://panel.local/api/netmap/proxy/abc/page?__graw_token=secret-token&x=1"
+	out := netmapSanitizeReferer(in)
+	if strings.Contains(out, "secret-token") || strings.Contains(out, "__graw_token") {
+		t.Errorf("Referer 仍包含面板令牌: %q", out)
+	}
+	if !strings.Contains(out, "x=1") {
+		t.Errorf("普通查询参数不应被丢弃: %q", out)
+	}
+	if got := netmapSanitizeReferer("not a url\n"); got != "" {
+		t.Errorf("非法 Referer 应被丢弃，实际 %q", got)
+	}
+}
+
+// TestEveryRouteDeclaresAuthLevel 验证每条 HTTP 路由都显式声明了鉴权级别。
+// 未声明级别的路由会被 route() 直接当公开接口执行，是最危险的登录绕过来源。
+func TestEveryRouteDeclaresAuthLevel(t *testing.T) {
+	a := NewApp()
+	for _, rt := range a.routes {
+		if rt.Public || rt.Custom || rt.Admin || rt.LoginOnly || rt.Protected || rt.WS || len(rt.Modules) > 0 {
+			continue
+		}
+		t.Errorf("路由 %s %s 未声明鉴权级别", rt.Method, rt.Pattern)
+	}
+}
+
+// TestProxyAuthGuardCustomRoutes 验证 Agent 隧道不会给未认证的 custom 端点注入管理员令牌。
+// 子节点无条件信任该令牌；一旦注入，匿名请求即可调用子节点的 netmap 代理等能力。
+func TestProxyAuthGuardCustomRoutes(t *testing.T) {
+	a := NewApp()
+	cases := []struct {
+		name       string
+		method     string
+		path       string
+		headers    map[string]string
+		wantErr    bool
+		wantInject bool
+	}{
+		{"netmap 无凭据", http.MethodGet, "/api/netmap/proxy/abc", nil, true, false},
+		{"waf 无凭据", http.MethodPost, "/api/waf/logs/record", nil, true, false},
+		{"插件协议公开", http.MethodGet, "/api/op/protocol", nil, false, false},
+		{"插件端点无身份头", http.MethodGet, "/api/op/me", nil, true, false},
+		{"插件令牌透传", http.MethodGet, "/api/op/me", map[string]string{
+			"X-Graw-Plugin-Id": "p1", "Authorization": "Bearer plugin-token",
+		}, false, false},
+		{"公开图标经隧道需登录", http.MethodGet, "/api/appstore/icons/foo", nil, true, false},
+		{"普通业务仍要求登录", http.MethodGet, "/api/files/list", nil, true, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			req := httptest.NewRequest(c.method, c.path, nil)
+			for k, v := range c.headers {
+				req.Header.Set(k, v)
+			}
+			inject, err := a.proxyAuthGuard(req, c.path)
+			if (err != nil) != c.wantErr {
+				t.Fatalf("错误返回不符：err=%v wantErr=%v", err, c.wantErr)
+			}
+			if err == nil && inject != c.wantInject {
+				t.Fatalf("inject=%v，期望 %v", inject, c.wantInject)
+			}
+		})
+	}
+}
+
+// TestSnapshotAllowedByModule 验证配置快照按 kind 做跨模块隔离：
+// 只有 backup 权限的受限管理员不能读取 AI 密钥 / DNS 令牌 / 面板安全设置。
+func TestSnapshotAllowedByModule(t *testing.T) {
+	full := User{"username": "root", "role": "admin"}
+	backupOnly := User{"username": "ops", "role": "admin", "perms": []any{"backup"}}
+	sites := User{"username": "ops", "role": "admin", "perms": []any{"backup", "sites"}}
+	if !snapshotAllowed(full, "api-keys") {
+		t.Error("完整管理员应可访问面板自身快照")
+	}
+	if snapshotAllowed(backupOnly, "api-keys") || snapshotAllowed(backupOnly, "panel-security") {
+		t.Error("仅 backup 权限不应读取面板自身安全配置快照")
+	}
+	if snapshotAllowed(backupOnly, "ai-config") || snapshotAllowed(backupOnly, "dns-accounts") {
+		t.Error("仅 backup 权限不应读取其它模块的密钥类快照")
+	}
+	if !snapshotAllowed(sites, "sites") || !snapshotAllowed(sites, "dns-accounts") {
+		t.Error("拥有 sites 权限时应可访问站点/证书相关快照")
+	}
+	if snapshotAllowed(sites, "ai-config") {
+		t.Error("sites 权限不应读取 AI 配置快照")
+	}
+}
+
+// TestPanelDomainAllowedRejectsForgedLocalhost 验证域名绑定不能靠伪造 Host 头绕过。
+func TestPanelDomainAllowedRejectsForgedLocalhost(t *testing.T) {
+	list := []string{"panel.example.com"}
+	if panelDomainAllowed("localhost:8000", "203.0.113.9", list) {
+		t.Fatal("外部 IP 伪造 Host: localhost 不应放行")
+	}
+	if !panelDomainAllowed("localhost:8000", "127.0.0.1", list) {
+		t.Fatal("本机回环访问应始终放行，避免锁死管理员")
+	}
+	if !panelDomainAllowed("panel.example.com:8000", "203.0.113.9", list) {
+		t.Fatal("绑定域名应放行")
+	}
+	if !panelDomainAllowed("anything", "203.0.113.9", nil) {
+		t.Fatal("未配置绑定域名时应放行")
+	}
+}
+
+// totpCodeForTest 用指定密钥计算 TOTP 码，用于验证空密钥必须被拒绝。
+func totpCodeForTest(key []byte, counter uint64) string {
+	var msg [8]byte
+	binary.BigEndian.PutUint64(msg[:], counter)
+	mac := hmac.New(sha1.New, key)
+	mac.Write(msg[:])
+	digest := mac.Sum(nil)
+	offset := digest[len(digest)-1] & 0x0F
+	code := binary.BigEndian.Uint32(digest[offset:offset+4]) & 0x7FFFFFFF
+	return fmt.Sprintf("%06d", code%1000000)
+}
+
+// TestVerifyTOTPRejectsEmptySecret 验证 otp_enabled 但密钥缺失时必须 fail-closed。
+// Base32 空串能成功解码，旧实现会用空 key 算出可预测验证码，等于关闭两步验证。
+func TestVerifyTOTPRejectsEmptySecret(t *testing.T) {
+	counter := uint64(time.Now().Unix() / 30)
+	code := totpCodeForTest(nil, counter)
+	if VerifyTOTP("", code) {
+		t.Fatal("空 TOTP 密钥不应通过校验")
+	}
+	if got := totpAt("", counter); got != "" {
+		t.Fatalf("空 TOTP 密钥不应生成验证码，实际 %q", got)
+	}
+	if VerifyTOTP("   ", code) {
+		t.Fatal("仅空白的 TOTP 密钥不应通过校验")
+	}
+}
+
+// TestForbiddenDataPathResolvesSymlinks 验证经软链目录仍会命中 data 目录防护。
+// 日志/网站统计接口允许用户指定路径，软链是绕过字符串前缀判断的常见手法。
+func TestForbiddenDataPathResolvesSymlinks(t *testing.T) {
+	data := GetConfig().DataDir
+	link := filepath.Join(t.TempDir(), "datalink")
+	if err := os.Symlink(data, link); err != nil {
+		t.Skipf("无法创建符号链接: %v", err)
+	}
+	if !forbiddenDataPath(filepath.Join(link, "secret.key")) {
+		t.Fatal("经符号链接访问 data 目录必须被拦截")
+	}
+	if forbiddenDataPath(filepath.Join(t.TempDir(), "normal.txt")) {
+		t.Fatal("普通临时路径不应被拦截")
+	}
+}
+
+// TestSanitizeOAuthUsernameAvoidsReserved 验证 OAuth 自动建号不会占用内置账号名。
+func TestSanitizeOAuthUsernameAvoidsReserved(t *testing.T) {
+	for _, raw := range []string{"admin", "Admin", "agent", "local"} {
+		got := sanitizeOAuthUsername(raw, "123")
+		if oauthReservedUsernames[strings.ToLower(got)] {
+			t.Errorf("sanitizeOAuthUsername(%q) = %q，仍是保留账号名", raw, got)
+		}
+	}
+}
+
+// TestSeedAdminRepairableSkipsOAuthBound 验证启动修复不会把 OAuth 绑定的同名账号提权。
+func TestSeedAdminRepairableSkipsOAuthBound(t *testing.T) {
+	bound := User{"username": "admin", "role": "user", "oauth_provider": "github", "oauth_subject": "1"}
+	if seedAdminRepairable(bound) {
+		t.Fatal("OAuth 绑定的 admin 账号不应被自动提升")
+	}
+	if !seedAdminRepairable(User{"username": "admin", "role": "user"}) {
+		t.Fatal("被误降级的本地 admin 账号应恢复管理员")
+	}
+	if seedAdminRepairable(User{"username": "admin", "role": "admin"}) {
+		t.Fatal("已是管理员的账号不需要修复")
+	}
+}
+
+// TestClientIPLoopbackProxyUsesForwardedHeaders 验证本机反代场景不会把所有客户端都当成 127.0.0.1，
+// 同时来自公网对端的伪造 X-Forwarded-For 仍必须被忽略。
+func TestClientIPLoopbackProxyUsesForwardedHeaders(t *testing.T) {
+	if GetConfig().ProxyDepth != 0 {
+		t.Skip("已配置 TRUSTED_PROXY_DEPTH，走既有代理层数解析逻辑")
+	}
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	req.Header.Set("X-Real-IP", "198.51.100.7")
+	if got := ClientIP(req); got != "198.51.100.7" {
+		t.Fatalf("本机反代应使用 X-Real-IP，实际 %q", got)
+	}
+	req.Header.Del("X-Real-IP")
+	req.Header.Set("X-Forwarded-For", "203.0.113.5")
+	if got := ClientIP(req); got != "203.0.113.5" {
+		t.Fatalf("本机反代应使用 X-Forwarded-For 最后一跳，实际 %q", got)
+	}
+	// 公网直连时 XFF 由客户端控制，必须忽略。
+	req.RemoteAddr = "203.0.113.9:1234"
+	req.Header.Set("X-Forwarded-For", "127.0.0.1")
+	if got := ClientIP(req); got != "203.0.113.9" {
+		t.Fatalf("公网直连不应信任伪造的 X-Forwarded-For，实际 %q", got)
+	}
+}
+
+// TestRejectDangerousSQL 验证数据库查询过滤器覆盖可执行注释与常见文件读写/扩展加载原语。
+func TestRejectDangerousSQL(t *testing.T) {
+	blocked := []string{
+		"SELECT /*!50000 LOAD_FILE('/etc/passwd') */",
+		"SELECT /*M!100000 LOAD_FILE('/etc/shadow') */",
+		"SELECT lo_import('/etc/passwd')",
+		"SELECT lo_export(1234, '/tmp/pwn')",
+		"SELECT load_extension('/tmp/evil.so')",
+		"SELECT sys_exec('id')",
+		"SELECT pg_read_file('/etc/passwd')",
+		"SELECT 1 INTO OUTFILE '/tmp/pwn'",
+		"COPY users FROM PROGRAM 'id'",
+		"ATTACH DATABASE '/tmp/x.db' AS x",
+	}
+	for _, sql := range blocked {
+		if !rejectDangerousSQL(sql) {
+			t.Errorf("危险 SQL 未被拦截: %s", sql)
+		}
+	}
+	allowed := []string{
+		"SELECT 1",
+		"WITH x AS (SELECT 1) SELECT * FROM x",
+		"SHOW TABLES",
+		"INSERT INTO t(a) VALUES (1)",
+	}
+	for _, sql := range allowed {
+		if rejectDangerousSQL(sql) {
+			t.Errorf("正常 SQL 被误拦截: %s", sql)
+		}
+	}
+}
+
+// TestValidateLogWritePath 验证「清空日志」只能作用于已存在的日志类文件，
+// 不能借自定义日志登记截断任意配置/凭据文件。
+func TestValidateLogWritePath(t *testing.T) {
+	dir := t.TempDir()
+	logFile := filepath.Join(dir, "app.log")
+	if err := os.WriteFile(logFile, []byte("line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validateLogWritePath(logFile); err != nil {
+		t.Fatalf("正常日志文件应允许清空: %v", err)
+	}
+	cfgFile := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(cfgFile, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validateLogWritePath(cfgFile); err == nil {
+		t.Fatal("非日志文件不应允许清空")
+	}
+	if _, err := validateLogWritePath("/etc/passwd"); err == nil {
+		t.Fatal("系统配置文件不应允许清空")
+	}
+	if _, err := validateLogWritePath(filepath.Join(dir, "missing.log")); err == nil {
+		t.Fatal("不存在的文件不应允许清空")
 	}
 }

@@ -332,6 +332,13 @@ func VerifyPassword(password, hash string) bool {
 	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(pw)) == nil
 }
 
+// NeedsPasswordChange 判断账号是否仍被要求修改密码：
+// 默认密码，或管理员重置密码后留下的 must_change_password 标记。
+// 所有「业务接口 / 常驻连接」都应拒绝这类账号，只放行改密、2FA、会话自救等 loginOnly 路径。
+func NeedsPasswordChange(u User) bool {
+	return u != nil && (u.Bool("must_change_password") || IsDefaultPassword(u.PasswordHash()))
+}
+
 // IsDefaultPassword 判断密码哈希是否对应默认密码（带缓存，避免每请求 bcrypt）。
 // 鉴权热路径会调用它，所以结果按 hash 缓存；改密后哈希变化自然命中新键。
 func IsDefaultPassword(hash string) bool {
@@ -349,6 +356,14 @@ func IsDefaultPassword(hash string) bool {
 // DefaultPassword 默认管理员密码（ShunX 保护会强制修改）。
 // 该常量只用于识别「默认密码哈希」，不要在任何接口里回显。
 const DefaultPassword = "admin123"
+
+// seedAdminRepairable 判断启动时是否应把 admin 账号修复为管理员。
+// 带 OAuth 绑定的同名账号绝不能提升：OAuth 自动创建的用户可能恰好叫 admin，
+// 若直接提升，任何能通过第三方登录的人都会获得完整管理员权限。
+func seedAdminRepairable(u User) bool {
+	return u != nil && u.Role() != "admin" &&
+		u.Str("oauth_provider") == "" && u.Str("oauth_subject") == ""
+}
 
 // SeedDefaultUsers 首次启动播种 admin 账号；admin 角色被误改时自动修复。
 // 文件已存在且 admin 角色正常时什么都不做，因此可安全地在每次启动调用。
@@ -377,6 +392,11 @@ func SeedDefaultUsers() error {
 	// 兜底修复：admin 账号被误降级为普通用户时强制恢复管理员，
 	// 否则面板可能失去唯一的完整管理员入口。
 	if admin, ok := users["admin"]; ok && admin.Role() != "admin" {
+		if !seedAdminRepairable(admin) {
+			// OAuth 自动创建的同名账号保持原角色，避免第三方身份变成管理员。
+			log.Printf("graw: admin 账号带 OAuth 绑定，跳过自动提权")
+			return nil
+		}
 		admin["role"] = "admin"
 		return SaveUsers(users)
 	}
@@ -525,8 +545,14 @@ func CreateToken(username string, tokenVersion int, sid string) (string, error) 
 			ExpiresAt: jwt.NewNumericDate(now.Add(TokenTTL)),
 		},
 	}
+	secret := getSecret()
+	if secret == "" {
+		// 熵源或落盘失败时 getSecret 返回空串；绝不能继续用空密钥签名，
+		// 否则任何知道实现细节的人都能伪造管理员令牌（fail-closed）。
+		return "", errors.New("JWT 签名密钥不可用")
+	}
 	t := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return t.SignedString([]byte(getSecret()))
+	return t.SignedString([]byte(secret))
 }
 
 // DecodeToken 校验并解析 JWT（HS256+exp），失败返回 nil。
@@ -535,13 +561,18 @@ func DecodeToken(token string) *jwtClaims {
 	if token == "" {
 		return nil
 	}
+	secret := getSecret()
+	if secret == "" {
+		// 密钥不可用时无法可靠验签，一律按无效令牌处理（不能拿空密钥验签）。
+		return nil
+	}
 	claims := &jwtClaims{}
 	tk, err := jwt.ParseWithClaims(token, claims, func(t *jwt.Token) (any, error) {
 		// 双重校验签名算法，任何非 HS256 一律拒绝。
 		if t.Method.Alg() != "HS256" {
 			return nil, fmt.Errorf("unexpected signing method")
 		}
-		return []byte(getSecret()), nil
+		return []byte(secret), nil
 	}, jwt.WithValidMethods([]string{"HS256"}))
 	if err != nil || !tk.Valid {
 		return nil
@@ -630,9 +661,10 @@ func Authenticate(r *http.Request, failClosedOnDefault bool) (User, *HTTPError) 
 	}
 	// 刷新在线时间（内部 60 秒节流，不会每个请求都写盘）。
 	touchSession(claims.Sid, u.Username())
-	// 默认密码只允许走 loginOnly 路由（改密/2FA/会话自救），其余一律 403。
-	if failClosedOnDefault && IsDefaultPassword(u.PasswordHash()) {
-		return nil, NewHTTPError(403, "必须修改默认密码后才能使用面板")
+	// 默认密码或管理员重置后的临时密码只允许走 loginOnly 路由
+	//（改密/2FA/会话自救），其余一律 403。
+	if failClosedOnDefault && NeedsPasswordChange(u) {
+		return nil, NewHTTPError(403, "必须先修改密码后才能使用面板")
 	}
 	return u, nil
 }
@@ -678,6 +710,11 @@ func WSStillValid(token string) bool {
 // ClientIP 获取客户端真实 IP（按可信代理层数解析 X-Forwarded-For）。
 // ProxyDepth（TRUSTED_PROXY_DEPTH）表示前置可信代理的层数：取右起第 depth 个地址，
 // 左侧内容由客户端伪造不可信。depth<=0 时直接使用 TCP 对端地址。
+//
+// 例外：未配置 ProxyDepth 但对端是回环地址时（最常见的「Nginx 反代在同一台机器」
+// 部署），所有请求都会被当成 127.0.0.1，会让授权 IP、API Key IP 白名单与登录限流
+// 全部失效。此时优先取代理写入的 X-Real-IP，其次取 X-Forwarded-For 的最后一跳
+// （代理追加的最近一跳，外部客户端无法伪造到该位置）；直接访问没有这些头，行为不变。
 func ClientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -700,10 +737,31 @@ func ClientIP(r *http.Request) string {
 			}
 		}
 	}
+	if depth <= 0 && isLoopbackAddr(host) {
+		if real := strings.TrimSpace(r.Header.Get("X-Real-IP")); real != "" {
+			if ip := net.ParseIP(strings.Trim(real, "[]")); ip != nil {
+				return stripCRLF(ip.String())
+			}
+		}
+		// 取最后一跳而不是第一跳：代理通常以追加方式写入 $proxy_add_x_forwarded_for，
+		// 最后一跳是代理亲眼看到的客户端地址；左侧值可能被客户端预先伪造。
+		if hops := strings.Split(r.Header.Get("X-Forwarded-For"), ","); len(hops) > 0 {
+			last := strings.TrimSpace(hops[len(hops)-1])
+			if ip := net.ParseIP(strings.Trim(last, "[]")); ip != nil {
+				return stripCRLF(ip.String())
+			}
+		}
+	}
 	if host == "" {
 		return "unknown"
 	}
 	return stripCRLF(host)
+}
+
+// isLoopbackAddr 判断 TCP 对端地址是否为回环地址（用于识别本机反向代理部署）。
+func isLoopbackAddr(host string) bool {
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
 }
 
 // QueryInt 解析整数查询参数（非法或缺失时返回 def）。

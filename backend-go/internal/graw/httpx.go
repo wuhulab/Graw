@@ -63,6 +63,13 @@ type RouteInfo struct {
 	Admin   bool
 	Public  bool
 	Custom  bool
+	// LoginOnly / Protected 只用于「路由必须显式声明鉴权级别」的回归测试，
+	// 代理鉴权只需要区分 public/custom/admin/modules，不读取这两个字段。
+	LoginOnly bool
+	Protected bool
+	// WS 标记 WebSocket 路由：鉴权由处理器内部用 ?token= 完成，
+	// 与 Custom 区分开，避免非升级请求被误当成「自定义鉴权」跳过前置检查。
+	WS bool
 }
 
 // NewApp 构建应用并注册全部路由。
@@ -169,7 +176,7 @@ func (a *App) route(method, pattern string, lv routeLevel, fn handlerFn) {
 	// 先登记路由元信息：Agent 代理的前置鉴权依赖它做模块权限映射。
 	a.routes = append(a.routes, RouteInfo{
 		Method: method, Pattern: pattern, Modules: lv.perm, Admin: lv.admin,
-		Public: lv.public, Custom: lv.custom,
+		Public: lv.public, Custom: lv.custom, LoginOnly: lv.loginOnly, Protected: lv.protected,
 	})
 	a.mux.HandleFunc(method+" "+pattern, func(w http.ResponseWriter, r *http.Request) {
 		// 只有声明了鉴权级别的路由才在这里校验；custom 路由完全不进此分支。
@@ -229,7 +236,7 @@ func (a *App) route(method, pattern string, lv routeLevel, fn handlerFn) {
 // 处理器必须自行校验 ?token=（见 AuthenticateWS），并按需周期性复检会话。
 // 登记 routes 只是为了让代理映射知道该路径存在（无鉴权元信息，Modules 为空）。
 func (a *App) wsRoute(pattern string, fn http.HandlerFunc) {
-	a.routes = append(a.routes, RouteInfo{Method: "GET", Pattern: pattern})
+	a.routes = append(a.routes, RouteInfo{Method: "GET", Pattern: pattern, WS: true})
 	a.mux.HandleFunc("GET "+pattern, fn)
 }
 
@@ -340,14 +347,20 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !wsUpgrade && headerNode != "" && headerNode != CurrentNodeID() {
-		store := loadNodeStore()
-		n := store.Nodes[headerNode]
-		// 裸节点（本地或未配 Agent 的 SSH）：请求期间临时切换宿主操作目标节点，
-		// 等价于 Python 的 node_manager 请求级 contextvars。
-		// 已配 Agent 的 SSH 节点不在此切换：请求会在 dispatch 里被整体代理走。
-		if n != nil && !(str(n["type"]) == "ssh" && agentReady(n)) {
-			withNodeScope(headerNode, func() { a.dispatch(logging, r) })
-			return
+		// 请求级节点覆盖会进入 withNodeScope 的全局写锁：必须只对已认证请求生效。
+		// 否则未登录者只要带一个 X-Graw-Node 头就能持锁执行慢请求，阻塞整个面板（DoS）。
+		// 这里用 failClosedOnDefault=false 做一次轻量校验，真正的 403/401 仍由路由层决定；
+		// 校验失败时忽略该头，按默认节点继续处理。
+		if _, herr := Authenticate(r, false); herr == nil {
+			store := loadNodeStore()
+			n := store.Nodes[headerNode]
+			// 裸节点（本地或未配 Agent 的 SSH）：请求期间临时切换宿主操作目标节点，
+			// 等价于 Python 的 node_manager 请求级 contextvars。
+			// 已配 Agent 的 SSH 节点不在此切换：请求会在 dispatch 里被整体代理走。
+			if n != nil && !(str(n["type"]) == "ssh" && agentReady(n)) {
+				withNodeScope(headerNode, func() { a.dispatch(logging, r) })
+				return
+			}
 		}
 	}
 	if wsUpgrade {

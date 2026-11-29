@@ -90,8 +90,8 @@ func systemWSHandler(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, 401, map[string]any{"detail": "未认证"})
 		return
 	}
-	if IsDefaultPassword(u.PasswordHash()) {
-		WriteJSON(w, 403, map[string]any{"detail": "必须修改默认密码后才能使用面板"})
+	if NeedsPasswordChange(u) {
+		WriteJSON(w, 403, map[string]any{"detail": "必须先修改密码后才能使用面板"})
 		return
 	}
 	// 远端 Agent 子节点：桥接子节点自身的 /api/system/ws（原生指标）。
@@ -121,13 +121,14 @@ func systemWSHandler(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
+	token := r.URL.Query().Get("token")
+	conn.watchRevocation(token)
 	client := &wsClient{conn: conn}
 	metricsHub.AddClient(client)
 	defer func() {
 		metricsHub.RemoveClient(client)
 		_ = conn.Close()
 	}()
-	token := r.URL.Query().Get("token")
 	lastCheck := time.Now()
 	for {
 		if _, _, err := conn.ReadMessage(); err != nil {

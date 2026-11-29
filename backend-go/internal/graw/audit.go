@@ -158,10 +158,23 @@ func ParseDevice(ua string) string {
 
 // randomHex 生成 n 位十六进制随机串（登录日志 ID）。
 // 非密码学用途，但同样使用 crypto/rand，避免 ID 可预测导致日志条目被枚举/碰撞。
+// 熵源失败时返回空串；需要 fail-closed 的密钥/令牌请使用 randomHexErr。
 func randomHex(n int) string {
+	s, _ := randomHexErr(n)
+	return s
+}
+
+// randomHexErr 生成 n 位十六进制随机串，并把熵源错误显式返回。
+// 用于 Webhook 密钥、订阅令牌等「可预测即等于泄露」的场景。
+func randomHexErr(n int) (string, error) {
+	if n <= 0 {
+		return "", nil
+	}
 	b := make([]byte, (n+1)/2)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)[:n]
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b)[:n], nil
 }
 
 // RecordLogin 写入登录日志并做异常检测；任何异常静默降级。
