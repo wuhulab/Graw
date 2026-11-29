@@ -194,8 +194,14 @@ func cronExport() map[string]any {
 func cronImport(tasks []map[string]any, scripts []map[string]any) (int, int, error) {
 	existing := loadCronTasks()
 	byName := map[string]map[string]any{}
+	// managedCommands 记录导入前面板任务占用的命令行：重写 crontab 时只替换这些行，
+	// 手工添加的调度行必须原样保留（否则一次导入就会清掉用户自建任务）。
+	managedCommands := map[string]bool{}
 	for _, t := range existing {
 		byName[str(t["name"])] = t
+		if cmd := str(t["command"]); cmd != "" {
+			managedCommands[cmd] = true
+		}
 	}
 	taskCount := 0
 	// touched 记录本次导入新增/更新的任务，落盘后需要同步到系统调度器。
@@ -270,7 +276,16 @@ func cronImport(tasks []map[string]any, scripts []map[string]any) (int, int, err
 			}
 		}
 	} else {
-		crons := []map[string]any{}
+		// 以当前 crontab 为基础：先保留不属于面板任务的手工调度行，
+		// 再追加面板里已启用的任务，避免导入把用户自建任务整体抹掉。
+		current, preserved := listLinuxCron()
+		crons := make([]map[string]any, 0, len(current)+len(existing))
+		for _, c := range current {
+			if managedCommands[str(c["command"])] {
+				continue
+			}
+			crons = append(crons, c)
+		}
 		for _, t := range existing {
 			if boolOf(t["enabled"]) {
 				crons = append(crons, map[string]any{
@@ -278,7 +293,6 @@ func cronImport(tasks []map[string]any, scripts []map[string]any) (int, int, err
 				})
 			}
 		}
-		_, preserved := listLinuxCron()
 		if err := rewriteLinuxCron(crons, preserved); err != nil {
 			return taskCount, scriptCount, err
 		}

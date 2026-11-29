@@ -158,7 +158,13 @@ func listeningTCPPorts() map[int]bool {
 		}
 		for _, line := range strings.Split(res.Stdout, "\n") {
 			fields := strings.Fields(line)
-			if len(fields) < 4 || fields[0] != "LISTEN" {
+			if len(fields) < 4 {
+				continue
+			}
+			// 兼容两种输出：ss 为「LISTEN 0 4096 0.0.0.0:22 0.0.0.0:*」，
+			// netstat/BusyBox 为「tcp 0 0 :::80 :::* LISTEN」。
+			// 监听状态分别在首列与末列，本地地址则都在第 4 列。
+			if fields[0] != "LISTEN" && fields[len(fields)-1] != "LISTEN" {
 				continue
 			}
 			local := fields[3]

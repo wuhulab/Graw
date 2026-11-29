@@ -48,6 +48,11 @@ const optsMaxCacheSeconds = 86400 * 7
 
 var optsDomainRe = regexp.MustCompile(`^(\*\.)?([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$`)
 
+// phpVersionRe 限定 PHP 版本号格式（如 8.2、7.4、8.2.12）。
+// 该值会拼进 nginx 的 fastcgi_pass unix:/run/php/php<ver>-fpm.sock，
+// 若允许换行/分号/花括号，等价于把任意 nginx 指令写进站点配置。
+var phpVersionRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
+
 // boolOfDefault 取值缺失时回退默认值（用于 allow_empty_referer 默认 True）。
 func boolOfDefault(v any, def bool) bool {
 	if v == nil {
@@ -769,10 +774,15 @@ func registerPHPVersionRoutes(a *App) {
 		if err := DecodeJSON(r, &req); err != nil {
 			return err
 		}
+		ver := strings.TrimSpace(req.Version)
+		// 版本号会原样拼进 nginx 的 fastcgi_pass 路径，必须限定字符集。
+		if ver != "" && !phpVersionRe.MatchString(ver) {
+			return NewHTTPError(400, "PHP 版本格式非法（示例：8.2）")
+		}
 		sites := loadSites()
 		for _, s := range sites {
 			if str(s["id"]) == id {
-				s["php_version"] = strings.TrimSpace(req.Version)
+				s["php_version"] = ver
 				if siteBool(s, "enabled") {
 					if err := applySiteConfig(s, true); err != nil {
 						return err

@@ -131,6 +131,26 @@ func importSyncBundle(bundle syncBundle, enableSites bool) (map[string]any, erro
 			if names[name] {
 				name = name + " (同步)"
 			}
+			// 同步包来自其它节点（也可能是手工构造的 JSON），站点字段会直接拼进
+			// nginx 配置；必须与新建/编辑走同一套校验，否则 import + enable
+			// 即可绕过站点接口注入任意指令（或写入坏配置）。
+			siteType := defaultString(str(copy["type"]), siteTypeStatic)
+			proxy := normalizeProxy(str(copy["reverse_proxy"]))
+			locations := []map[string]any{}
+			if arr, ok := copy["locations"].([]any); ok {
+				for _, item := range arr {
+					if m, ok := item.(map[string]any); ok {
+						locations = append(locations, m)
+					}
+				}
+			}
+			if herr := validateSitePayload(siteType, siteDomains(copy), str(copy["root"]), proxy,
+				locations, str(copy["protocol"]), str(copy["upstream"]),
+				str(copy["subdomain"]), str(copy["domain"]), mapOf(copy["ssl"])); herr != nil {
+				warnings = append(warnings, "站点 "+name+" 配置非法，已跳过: "+herr.Error())
+				continue
+			}
+			copy["reverse_proxy"] = proxy
 			// 同步包里的高级配置不能绕过站点配置中心的校验直接落盘：
 			// 重定向/跨域等值会拼进 nginx 配置，非法字符可能生成坏配置。
 			// existing 传 rawAdvanced 是为了让密码留空时复用包里的 password_hash。

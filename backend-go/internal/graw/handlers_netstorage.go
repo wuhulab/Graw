@@ -704,6 +704,9 @@ type ftpClient struct {
 	sep  string
 	host string
 	base string
+	// dataTLS 非 nil 表示控制通道已成功协商 PROT P：FTPS 的数据连接也必须
+	// 走 TLS，否则服务端会拒绝或挂起明文数据通道（列目录/上传/下载全部失败）。
+	dataTLS *tls.Config
 }
 
 // ftpFullPath 把逻辑路径拼到连接的基础目录上（与 Python FTPAdapter._full 一致）。
@@ -754,13 +757,15 @@ func ftpDial(conn map[string]any) (*ftpClient, error) {
 			nc.Close()
 			return nil, err
 		}
-		tlsConn := tls.Client(nc, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12})
+		tlsCfg := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
+		tlsConn := tls.Client(nc, tlsCfg)
 		if err := tlsConn.Handshake(); err != nil {
 			nc.Close()
 			return nil, err
 		}
 		fc.c = tlsConn
 		fc.r = bufio.NewReader(tlsConn)
+		fc.dataTLS = tlsCfg
 	}
 	if user != "" {
 		if _, err := fc.cmd("USER " + user); err != nil {
@@ -777,7 +782,11 @@ func ftpDial(conn map[string]any) (*ftpClient, error) {
 	}
 	if str(conn["type"]) == "ftps" {
 		_, _ = fc.cmd("PBSZ 0")
-		_, _ = fc.cmd("PROT P")
+		// PROT P 失败说明服务端不支持加密数据通道；此时必须退回明文，
+		// 否则数据连接会对着明文服务端做 TLS 握手而全部失败。
+		if _, err := fc.cmd("PROT P"); err != nil {
+			fc.dataTLS = nil
+		}
 	}
 	_, _ = fc.cmd("TYPE I")
 	return fc, nil
@@ -844,7 +853,20 @@ func (f *ftpClient) dataConn() (net.Conn, error) {
 	if f.host != "" {
 		host = strings.Trim(f.host, "[]")
 	}
-	return net.DialTimeout("tcp", net.JoinHostPort(host, itoa(port)), 8*time.Second)
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, itoa(port)), 8*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	// FTPS 已协商 PROT P：数据通道同样要 TLS，否则明文连接会被服务端拒绝。
+	if f.dataTLS != nil {
+		tlsConn := tls.Client(conn, f.dataTLS)
+		if err := tlsConn.Handshake(); err != nil {
+			conn.Close()
+			return nil, err
+		}
+		return tlsConn, nil
+	}
+	return conn, nil
 }
 
 func (f *ftpClient) list(p string) ([]map[string]any, error) {
@@ -985,6 +1007,25 @@ type davMultistatus struct {
 	} `xml:"response"`
 }
 
+// davHrefPath 把 PROPFIND 返回的 href 规范成解码后的路径。
+// 部分服务端返回完整 URL（http://host/dav/x），部分只返回绝对路径（/dav/x），
+// 统一取 Path 再反转义，才能与根地址拼出的自身路径比较。
+func davHrefPath(href string) string {
+	href = strings.TrimSpace(href)
+	if href == "" {
+		return ""
+	}
+	if strings.Contains(href, "://") {
+		if u, err := url.Parse(href); err == nil {
+			href = u.EscapedPath()
+		}
+	}
+	if unescaped, err := url.PathUnescape(href); err == nil {
+		href = unescaped
+	}
+	return href
+}
+
 func webdavList(conn map[string]any, p string) ([]map[string]any, error) {
 	body := `<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>`
 	resp, err := webdavRequest(conn, "PROPFIND", p, strings.NewReader(body), map[string]string{
@@ -1002,15 +1043,24 @@ func webdavList(conn map[string]any, p string) ([]map[string]any, error) {
 	if err := xml.Unmarshal(data, &ms); err != nil {
 		return nil, fmt.Errorf("解析 WebDAV 响应失败")
 	}
-	basePath := strings.TrimRight(p, "/")
+	// href 是服务端返回的绝对路径（可能带 WebDAV 根地址里的前缀，如 /dav/user/sub），
+	// 而 p 是逻辑路径（如 /sub）。两者直接比较无法识别「当前目录自身」，
+	// 根目录列表会把自身当成子项返回；这里用根地址的 URL 路径拼出自身 href 再比较。
+	selfPath := "/"
+	if base, perr := url.Parse(webdavBase(conn)); perr == nil && base.Path != "" {
+		selfPath = base.Path
+	}
+	selfPath = strings.TrimRight(selfPath, "/") + "/" + strings.TrimLeft(p, "/")
+	selfPath = strings.TrimRight(selfPath, "/")
+	if selfPath == "" {
+		selfPath = "/"
+	}
 	items := []map[string]any{}
 	for _, r := range ms.Responses {
-		href, err := url.PathUnescape(r.Href)
-		if err != nil {
-			href = r.Href
-		}
-		name := path.Base(strings.TrimRight(href, "/"))
-		if strings.TrimRight(href, "/") == strings.TrimRight(basePath, "/") || name == "" {
+		href := davHrefPath(r.Href)
+		href = strings.TrimRight(href, "/")
+		name := path.Base(href)
+		if href == selfPath || name == "" || name == "." || name == "/" {
 			continue
 		}
 		isDir := false
@@ -1074,7 +1124,13 @@ func smbclient(conn map[string]any, command string) ([]byte, error) {
 
 func smbList(conn map[string]any, p string) ([]map[string]any, error) {
 	// smbclient 无稳定机器可读列表格式：用 recurse + ls 解析，失败时返回空并提示。
-	out, err := smbclient(conn, "ls \""+p+"\"")
+	// 路径必须与读/写/删除一样经过 smbQuote：smbclient 的 -c 命令串支持 ; 分隔命令
+	// 和 ! 执行本地 shell，直接拼 p 会让列目录变成任意命令执行。
+	quoted, err := smbQuote(p)
+	if err != nil {
+		return nil, err
+	}
+	out, err := smbclient(conn, "ls "+quoted)
 	if err != nil {
 		return nil, err
 	}

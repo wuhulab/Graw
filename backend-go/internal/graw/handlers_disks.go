@@ -216,10 +216,10 @@ func attachDiskUsage(disks []map[string]any) {
 				p["avail_display"] = gb(uint64(availKB) * 1024)
 				continue
 			}
-			target := mp
-			if mp == "/" {
-				target = HostPath("/")
-			}
+			// 所有挂载点都必须转换成进程可见路径：容器部署下宿主机的 /boot、
+			// /home 等分区实际位于 /host/boot、/host/home，直接用 mountpoint
+			// 会统计到容器自己的根文件系统，容量与使用率全部失真。
+			target := HostPath(mp)
 			usage, err := disk.Usage(target)
 			if err != nil {
 				p["used"], p["available"], p["percent"] = uint64(0), uint64(0), nil

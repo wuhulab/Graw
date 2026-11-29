@@ -157,10 +157,17 @@ func mysqlDSN(conn map[string]any, withDB bool) string {
 }
 
 func pgDSN(conn map[string]any) string {
+	// lib/pq 的 DSN 是空格分隔的 keyword=value：值里出现空格/单引号会让解析失败
+	//（例如含空格的密码会被拆成两个键值对），因此统一用单引号包裹并转义。
+	pqValue := func(v string) string {
+		v = strings.ReplaceAll(v, `\`, `\\`)
+		v = strings.ReplaceAll(v, `'`, `\'`)
+		return "'" + v + "'"
+	}
 	return fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s connect_timeout=5 sslmode=disable",
-		dbConnStr(conn, "host", "127.0.0.1"), dbConnPort(conn, 5432),
-		dbConnStr(conn, "username", "postgres"), str(conn["password"]),
-		str(conn["database"]))
+		pqValue(dbConnStr(conn, "host", "127.0.0.1")), dbConnPort(conn, 5432),
+		pqValue(dbConnStr(conn, "username", "postgres")), pqValue(str(conn["password"])),
+		pqValue(str(conn["database"])))
 }
 
 func openSQL(conn map[string]any, withDB bool) (*sql.DB, error) {

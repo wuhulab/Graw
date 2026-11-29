@@ -408,7 +408,9 @@ func nginxSiteConfig(site map[string]any, rootOverride string) string {
 			}
 		}
 	}
-	if ver := strings.TrimSpace(siteStr(site, "php_version")); ver != "" {
+	// 版本号直接进入 fastcgi_pass 的 socket 路径：历史上落盘的脏数据同样不能
+	// 被写进 nginx 配置，格式不符时干脆不生成 PHP 段（避免整份配置被注入/破坏）。
+	if ver := strings.TrimSpace(siteStr(site, "php_version")); ver != "" && phpVersionRe.MatchString(ver) {
 		content = append(content,
 			`    location ~ \.php$ {`,
 			"        fastcgi_pass unix:/run/php/php"+ver+"-fpm.sock;",
@@ -545,7 +547,10 @@ func applyNginxSite(site map[string]any, enabled bool) error {
 		realAvailable, realEnabled := HostPath(available), HostPath(enabledPath)
 		_ = os.MkdirAll(filepath.Dir(realEnabled), 0o755)
 		_ = os.Remove(realEnabled)
-		if err := os.Symlink(realAvailable, realEnabled); err != nil {
+		// 链接目标必须是「宿主机视角」路径：容器部署下 nginx 运行在宿主机，
+		// 若写 HostPath 得到的 /host/... 会生成宿主机上不存在的悬空链接，
+		// 导致 nginx -t 失败、站点无法生效。
+		if err := os.Symlink(available, realEnabled); err != nil {
 			if err := CopyFile(realAvailable, realEnabled); err != nil {
 				return err
 			}
@@ -586,7 +591,8 @@ func applyApacheSite(site map[string]any, enabled bool) error {
 		if err := os.MkdirAll(HostPath("/etc/apache2/sites-enabled"), 0o755); err != nil {
 			return err
 		}
-		_ = os.Symlink(HostPath(available), HostPath(enabledPath))
+		// 与 nginx 同理：链接目标写宿主机视角路径，容器部署下 apache 才能解析到。
+		_ = os.Symlink(available, HostPath(enabledPath))
 		HostCmd(10*time.Second, "a2ensite", filepath.Base(available))
 		HostCmd(10*time.Second, "apache2ctl", "graceful")
 	} else {
@@ -1228,10 +1234,14 @@ func siteMaintenanceHandler(w http.ResponseWriter, r *http.Request) error {
 	var site map[string]any
 	var sites []map[string]any
 	inStore := false
-	for _, s := range loadSites() {
+	// 必须保留本次读出的切片：maintenance 标记只改在内存里的 site 上，
+	// 保存前若再 loadSites() 一次，会读到磁盘旧快照并把改动丢掉。
+	sites = loadSites()
+	for _, s := range sites {
 		if siteStr(s, "id") == id {
 			site = s
 			inStore = true
+			break
 		}
 	}
 	if site == nil {
@@ -1268,7 +1278,6 @@ func siteMaintenanceHandler(w http.ResponseWriter, r *http.Request) error {
 			return NewHTTPError(500, "Web 服务器配置校验失败："+err.Error())
 		}
 	}
-	sites = loadSites()
 	if err := saveSites(sites); err != nil {
 		return err
 	}
