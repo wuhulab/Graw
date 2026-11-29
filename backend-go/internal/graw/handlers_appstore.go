@@ -152,18 +152,13 @@ func fetchAppURL(rawURL string, timeout time.Duration, maxBytes int64) (string, 
 	if err := assertPublicHTTPURL(rawURL); err != nil {
 		return "", err
 	}
-	client := &http.Client{
-		Timeout: timeout,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) > 10 {
-				return fmt.Errorf("重定向次数过多")
-			}
-			if err := assertPublicHTTPURL(req.URL.String()); err != nil {
-				return err
-			}
-			return nil
-		},
-	}
+	// 必须用带 DialContext 校验的客户端：仅在请求前解析一次主机存在 DNS rebinding
+	// TOCTOU（校验时公网、连接时内网）。NewSafeHTTPClient 会复用已校验的解析结果拨号，
+	// 并在跟随重定向时逐跳复检。
+	// 显式允许私网时同时放行回环（本地测试商店），与旧行为保持一致；
+	// 未开启时仍会拒绝回环/链路本地（含云 metadata）。
+	allowPrivate := os.Getenv("GRAW_APPSTORE_ALLOW_PRIVATE_NET") == "1"
+	client := NewSafeHTTPClient(timeout, allowPrivate, allowPrivate, true)
 	req, err := http.NewRequest("GET", rawURL, nil)
 	if err != nil {
 		return "", err
@@ -953,6 +948,11 @@ func saveTaskRecords(tasks []map[string]any) error {
 	return WriteJSONFile(DataPath("tasks.json"), tasks)
 }
 
+// taskStoreMu 串行化 tasks.json 的「读-改-写」。
+// 安装/部署任务在后台协程里并发更新任务记录：不加锁时两个任务同时
+// create/update 会基于同一份旧快照写回，导致任务记录凭空消失或状态回退。
+var taskStoreMu sync.Mutex
+
 func createTaskRecord(record map[string]any) map[string]any {
 	id := str(record["id"])
 	if id == "" {
@@ -974,13 +974,17 @@ func createTaskRecord(record map[string]any) map[string]any {
 	if _, ok := record["error"]; !ok {
 		record["error"] = ""
 	}
+	taskStoreMu.Lock()
 	tasks := loadTaskRecords()
 	tasks = append(tasks, record)
 	_ = saveTaskRecords(tasks)
+	taskStoreMu.Unlock()
 	return record
 }
 
 func updateTaskRecord(id string, fields map[string]any) {
+	taskStoreMu.Lock()
+	defer taskStoreMu.Unlock()
 	tasks := loadTaskRecords()
 	for _, t := range tasks {
 		if str(t["id"]) != id {
@@ -1061,6 +1065,8 @@ func readTaskLog(id string) []map[string]any {
 }
 
 func deleteTaskRecord(id string) {
+	taskStoreMu.Lock()
+	defer taskStoreMu.Unlock()
 	tasks := loadTaskRecords()
 	kept := []map[string]any{}
 	for _, t := range tasks {
@@ -1230,7 +1236,12 @@ func registerAppStoreRoutes(a *App) {
 			defer close(events)
 			installStreamWorker(req, func(evt map[string]any) {
 				appendTaskLog(taskID, evt)
-				events <- evt
+				// 浏览器断开后不再有人消费 events，缓冲写满时阻塞发送会让安装流程
+				// 永久卡死；事件已落任务中心日志，这里丢弃实时推送即可。
+				select {
+				case events <- evt:
+				default:
+				}
 			}, taskID)
 		}()
 		writeEvent := func(payload map[string]any) {

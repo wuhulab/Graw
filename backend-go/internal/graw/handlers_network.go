@@ -670,6 +670,8 @@ func registerFRPRoutes(a *App) {
 		if err := DecodeJSON(r, &req); err != nil {
 			return err
 		}
+		// 代理 ID 由服务端生成，编辑接口不允许覆盖。
+		stripManagedFields(req, "id")
 		data := loadFRP()
 		proxies := frpItems(data, "proxies")
 		var proxy map[string]any
@@ -906,14 +908,26 @@ func vpnStart(data map[string]any) error {
 	}
 	cmd := exec.Command(bin, "-f", cfgPath)
 	logPath := DataPath("vpn", "core.log")
-	logFile, _ := os.Create(logPath)
+	logFile, logErr := os.Create(logPath)
+	if logErr != nil {
+		logFile = nil
+	}
 	if logFile != nil {
 		cmd.Stdout = logFile
 		cmd.Stderr = logFile
 	}
 	if err := cmd.Start(); err != nil {
+		// 启动失败时子进程并未继承 fd，父进程必须自己关闭，否则反复启停会泄漏句柄。
+		if logFile != nil {
+			_ = logFile.Close()
+		}
 		vpnMu.Unlock()
 		return NewHTTPError(500, "启动 VPN 核心失败: "+err.Error())
+	}
+	// Start 成功后 fd 已由子进程继承；父进程这侧的句柄必须立即关闭，
+	// 否则每启动一次核心就永久占用一个文件描述符。
+	if logFile != nil {
+		_ = logFile.Close()
 	}
 	vpnProcess = cmd.Process
 	vpnStartedAt = time.Now()

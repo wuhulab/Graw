@@ -67,6 +67,15 @@ func shunxStatusThrottle(r *http.Request) *HTTPError {
 	if !over {
 		shunxStatusHits[ip] = append(shunxStatusHits[ip], now)
 	}
+	// /status 是公开端点，攻击者轮换源 IP 可让限流表无界增长；超过阈值时
+	// 清掉长时间无活动的记录（与 Python 版 _status_throttle 的清理策略一致）。
+	if len(shunxStatusHits) > 10000 {
+		for k, v := range shunxStatusHits {
+			if len(v) == 0 || v[len(v)-1] < cut-9*60 {
+				delete(shunxStatusHits, k)
+			}
+		}
+	}
 	shunxStatusMu.Unlock()
 	if over {
 		return NewHTTPError(429, "请求过于频繁，请稍后再试")

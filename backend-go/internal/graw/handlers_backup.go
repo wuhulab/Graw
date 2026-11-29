@@ -779,8 +779,10 @@ func backupCronCommand(source, target, safe string, keepDays int) (string, error
 			protectionPowerShellQuote(parent) + ` ` + protectionPowerShellQuote(base) + cleanup + `"`, nil
 	}
 	quotedTarget := shellQuote(target)
+	// $(date ...) 必须留在单引号外，否则 shell 不会展开命令替换，每次计划备份都会
+	// 覆盖同一个字面量文件名；目录与文件名前缀仍单独 shellQuote，避免路径注入。
 	cmd := "mkdir -p " + quotedTarget + " && tar -czf " +
-		shellQuote(target+"/"+safe+"_$(date +\\%Y\\%m\\%d_\\%H\\%M\\%S).tar.gz") +
+		shellQuote(target+"/"+safe+"_") + "$(date +\\%Y\\%m\\%d_\\%H\\%M\\%S).tar.gz" +
 		" -C " + shellQuote(parent) + " -- " + shellQuote(base)
 	if keepDays > 0 {
 		cmd += " && find " + quotedTarget + " -name " + shellQuote(safe+"_*") +

@@ -608,19 +608,23 @@ func registerSiteOptsRoutes(a *App) {
 			return WriteJSON(w, 200, map[string]any{"ok": true, "site_id": req.SiteID, "engine": webServerType()})
 		}
 		sites := loadSites()
+		// 必须复用刚写入的条目生成 Nginx 配置：site 是上面 findAnySite 读出的旧副本，
+		// 用它 apply 会把修改前的 hotlink/gzip/cache 重新写回配置，接口虽返回成功但改动不生效。
+		updated := site
 		for _, s := range sites {
 			if siteStr(s, "id") == req.SiteID {
 				s["hotlink"] = opts["hotlink"]
 				s["gzip"] = opts["gzip"]
 				s["cache_expire"] = cache
+				updated = s
 			}
 		}
 		if err := saveSites(sites); err != nil {
 			return err
 		}
 		ws := webServerType()
-		if siteBool(site, "enabled") && (ws == "nginx" || ws == "openresty") {
-			if err := applySiteConfig(site, true); err != nil {
+		if siteBool(updated, "enabled") && (ws == "nginx" || ws == "openresty") {
+			if err := applySiteConfig(updated, true); err != nil {
 				return err
 			}
 			if err := reloadIfNginxStrict(); err != nil {
@@ -660,19 +664,22 @@ func registerSiteOptsRoutes(a *App) {
 			return WriteJSON(w, 200, map[string]any{"ok": true, "site_id": req.SiteID})
 		}
 		sites := loadSites()
+		// 同 apply：必须用删除后的条目重建配置，不能拿旧副本把已清理的选项写回去。
+		updated := site
 		for _, s := range sites {
 			if siteStr(s, "id") == req.SiteID {
 				delete(s, "hotlink")
 				delete(s, "gzip")
 				delete(s, "cache_expire")
+				updated = s
 			}
 		}
 		if err := saveSites(sites); err != nil {
 			return err
 		}
 		ws := webServerType()
-		if siteBool(site, "enabled") && (ws == "nginx" || ws == "openresty") {
-			if err := applySiteConfig(site, true); err != nil {
+		if siteBool(updated, "enabled") && (ws == "nginx" || ws == "openresty") {
+			if err := applySiteConfig(updated, true); err != nil {
 				return err
 			}
 			if err := reloadIfNginxStrict(); err != nil {
@@ -1085,6 +1092,27 @@ func wafStringList(v any) []string {
 	return out
 }
 
+// wafRatePerMinute 把「period 秒内 count 次」换算成 nginx 支持的限流速率。
+// limit_req_zone 的 rate 只接受整数 r/s 与 r/m，直接拼 "100r/60s" 会生成非法配置
+// （nginx -t 报 invalid rate），这里统一换算为每分钟速率并向上取整。
+func wafRatePerMinute(count, period int) int {
+	if count <= 0 {
+		return 0
+	}
+	if period <= 0 {
+		period = 60
+	}
+	// 用 int64 计算防止 count*60 溢出；上限避免生成 nginx 无法解析的超大数字。
+	rpm := (int64(count)*60 + int64(period) - 1) / int64(period)
+	if rpm < 1 {
+		rpm = 1
+	}
+	if rpm > 1000000000 {
+		rpm = 1000000000
+	}
+	return int(rpm)
+}
+
 // wafZonesConfig 生成 http 上下文的 map/limit_req_zone 定义（所有启用站点汇总）。
 func wafZonesConfig(data map[string]any) string {
 	lines := []string{"# Managed by Graw WAF - zones (http context)", ""}
@@ -1114,11 +1142,11 @@ func wafZonesConfig(data map[string]any) string {
 			}
 			lines = append(lines, "}")
 			freq := mapOf(mapOf(m["frequency"])["access"])
-			count := intOf(freq["count"])
-			period := intOf(freq["period"])
-			if count > 0 && period > 0 {
+			// 与 wafNginxConfig 的 limit_req 判定保持一致：只要 count>0 就定义 zone，
+			// period 缺失时按 60 秒换算，避免站点片段引用未定义 zone 导致 nginx 校验失败。
+			if rate := wafRatePerMinute(intOf(freq["count"]), intOf(freq["period"])); rate > 0 {
 				lines = append(lines, "limit_req_zone $binary_remote_addr zone=graw_waf_req_"+id+
-					":10m rate="+itoa(count)+"r/"+itoa(period)+"s;")
+					":10m rate="+itoa(rate)+"r/m;")
 			}
 			lines = append(lines, "")
 		}
@@ -1209,21 +1237,39 @@ func ensureWAFInclude() {
 		return
 	}
 	include := "include " + webServerBaseDir() + "/waf/zones.conf;"
-	if strings.Contains(string(content), include) {
+	lines := strings.Split(string(content), "\n")
+	// zones.conf 含 map / limit_req_zone，只能出现在 http 上下文。不能用
+	// 「http { 之后第一个 }」定位：http 块内通常已有 server/map 嵌套块，
+	// 会把 include 插进子块，导致 map 指令非法、nginx -t 失败。
+	httpLine := -1
+	for i, ln := range lines {
+		if strings.Contains(ln, "http {") || strings.Contains(ln, "http{") {
+			httpLine = i
+			break
+		}
+	}
+	if httpLine < 0 {
 		return
 	}
-	text := string(content)
-	idx := strings.Index(text, "http {")
-	if idx < 0 {
+	// 已正确紧跟 http 行：无需改写文件。
+	if httpLine+1 < len(lines) && strings.TrimSpace(lines[httpLine+1]) == include {
 		return
 	}
-	end := strings.Index(text[idx:], "}")
-	if end < 0 {
-		return
+	// 先剔除历史版本可能插到嵌套块里的 include 行，再统一插到 http 行之后。
+	cleaned := make([]string, 0, len(lines)+1)
+	for _, ln := range lines {
+		if strings.TrimSpace(ln) == include {
+			continue
+		}
+		cleaned = append(cleaned, ln)
 	}
-	end += idx + 1
-	text = text[:end] + "\n    " + include + "\n" + text[end:]
-	_ = os.WriteFile(confPath, []byte(text), 0o644)
+	for i, ln := range cleaned {
+		if strings.Contains(ln, "http {") || strings.Contains(ln, "http{") {
+			cleaned = append(cleaned[:i+1], append([]string{"    " + include}, cleaned[i+1:]...)...)
+			break
+		}
+	}
+	_ = os.WriteFile(confPath, []byte(strings.Join(cleaned, "\n")), 0o644)
 }
 
 // wafApplyAll 生成 zones 与各站点 WAF include，并重写站点配置以挂载/移除 include。

@@ -293,6 +293,16 @@ func registerCronRoutes(a *App) {
 			return NewHTTPError(404, "Task not found")
 		}
 		oldCommand := str(task["command"])
+		oldName := str(task["name"])
+		// 名称同样是可编辑字段：前端编辑表单会提交 name，遗漏会导致改名
+		// 接口返回成功但任务名保持不变。
+		if v, ok := raw["name"]; ok && v != nil {
+			name := strings.TrimSpace(str(v))
+			if name == "" || len(name) > 64 {
+				return NewHTTPError(422, "任务名称必填且不超过 64 字符")
+			}
+			task["name"] = name
+		}
 		if v, ok := raw["schedule"]; ok && v != nil {
 			s := str(v)
 			if err := validateCronSchedule(s); err != nil {
@@ -302,6 +312,10 @@ func registerCronRoutes(a *App) {
 		}
 		if v, ok := raw["command"]; ok && v != nil {
 			s := str(v)
+			// 与创建接口保持一致：空命令会写出 "schedule " 这样的非法 crontab 行。
+			if strings.TrimSpace(s) == "" {
+				return NewHTTPError(400, "命令内容不能为空")
+			}
 			if err := validateCronCommand(s); err != nil {
 				return err
 			}
@@ -355,6 +369,11 @@ func registerCronRoutes(a *App) {
 			return err
 		}
 		if windowsTarget() {
+			// schtasks /create /f 只覆盖同名任务；改名后旧名称的条目不会被清掉，
+			// 会在系统里留下一个永远不再更新的旧计划任务，必须先删除旧名。
+			if oldName != "" && oldName != str(task["name"]) {
+				runCommand(15*time.Second, "schtasks", "/delete", "/tn", oldName, "/f")
+			}
 			if err := syncWindowsTask(task, true); err != nil {
 				return NewHTTPError(500, "面板配置已保存，但系统计划任务同步失败（"+err.Error()+"）。请检查 schtasks 权限后重试。")
 			}

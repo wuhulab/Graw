@@ -217,3 +217,13 @@ func EnsureDir(path string) error {
 func IsNotExist(err error) bool {
 	return errors.Is(err, os.ErrNotExist)
 }
+
+// stripManagedFields 从客户端提交的字段表中剔除只应由服务端维护的键
+// （如 id / 探测状态 / 历史记录）。
+// 部分更新接口会把请求 map 直接合并进存储条目：不剔除这些键时，
+// 一次普通编辑就能改掉条目 ID，或伪造 last_status/history 让监控页面失真。
+func stripManagedFields(req map[string]any, fields ...string) {
+	for _, k := range fields {
+		delete(req, k)
+	}
+}

@@ -31,7 +31,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -436,25 +435,14 @@ func checkBodyLimit(w http.ResponseWriter, r *http.Request) bool {
 		WriteJSON(w, 411, map[string]any{"detail": "请求必须声明 Content-Length（不支持 chunked 传输）"})
 		return false
 	}
-	values := r.Header.Values("Content-Length")
+	// 必须读 r.ContentLength：net/http 解析请求时会把 Content-Length 从 Header
+	// 移动到该字段并删除 Header 项，读 Header 会恒为空，导致限额与 413 全部失效。
+	// 多个不一致的 Content-Length 已由 net/http 在进入 Handler 前拒绝（400）。
+	cl := r.ContentLength
 	// 未声明长度的请求交给下游读取逻辑处理；GET/HEAD 也一并校验，
 	// 避免带超大 body 的非标准请求绕过全局限额（正常 GET 不会带 body，不受影响）。
-	if len(values) == 0 {
+	if cl <= 0 {
 		return true
-	}
-	// 多个 Content-Length 且取值不一致：可能是请求走私探测，直接 400。
-	uniq := map[string]bool{}
-	for _, v := range values {
-		uniq[strings.TrimSpace(v)] = true
-	}
-	if len(uniq) > 1 {
-		WriteJSON(w, 400, map[string]any{"detail": "Content-Length 头不一致"})
-		return false
-	}
-	cl, err := strconv.ParseInt(values[0], 10, 64)
-	if err != nil || cl < 0 {
-		WriteJSON(w, 400, map[string]any{"detail": "Content-Length 非法"})
-		return false
 	}
 	// multipart 上传走较大的第二档限额；其余（JSON/表单）走普通限额。
 	limit := GetConfig().MaxBodyBytes

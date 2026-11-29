@@ -653,6 +653,8 @@ func registerNotifyModuleRoutes(a *App) {
 		if err := DecodeJSON(r, &req); err != nil {
 			return err
 		}
+		// ID 由服务端生成，编辑接口不允许覆盖（否则请求体里的 id 会让条目换名）。
+		stripManagedFields(req, "id")
 		data := loadNotify()
 		rules := notifyList(data, "rules")
 		var rule map[string]any
@@ -1102,6 +1104,10 @@ func registerUptimeRoutes(a *App) {
 		if err := DecodeJSON(r, &req); err != nil {
 			return err
 		}
+		// ID 与探测结果只由服务端维护：若允许请求覆盖，编辑一次就能改掉条目
+		// ID（后续接口全部 404）或伪造 last_status/history。
+		stripManagedFields(req, "id", "created_at", "last_status", "last_code",
+			"last_latency_ms", "last_checked_at", "last_checked_ts", "down_since", "history")
 		if err := uptimeValidateItem(req, false); err != nil {
 			return err
 		}
@@ -1290,6 +1296,7 @@ func certCheckOnce() int {
 		reminded = map[string]any{}
 	}
 	triggered := 0
+	cleaned := false
 	for _, cert := range certCheckList() {
 		cid := str(cert["id"])
 		status := str(cert["status"])
@@ -1299,6 +1306,21 @@ func certCheckOnce() int {
 		done := map[string]bool{}
 		for _, lv := range toStringSlice(reminded[cid]) {
 			done[lv] = true
+		}
+		// 证书续期后 days_left 会回到大值：必须清空历史提醒档位，
+		// 否则这张证书下一轮临近到期时会被当作「已提醒过」而永远不再告警。
+		if status == "ok" && len(done) > 0 {
+			maxRemind := 0
+			for _, t := range remind {
+				if t > maxRemind {
+					maxRemind = t
+				}
+			}
+			if num(cert["days_left"]) > float64(maxRemind) {
+				delete(reminded, cid)
+				done = map[string]bool{}
+				cleaned = true
+			}
 		}
 		level := ""
 		message := ""
@@ -1333,7 +1355,7 @@ func certCheckOnce() int {
 		reminded[cid] = levels
 		triggered++
 	}
-	if triggered > 0 {
+	if triggered > 0 || cleaned {
 		cfg["reminded"] = reminded
 		_ = WriteJSONFile(DataPath("certcheck.json"), cfg)
 	}
@@ -1705,6 +1727,9 @@ func registerSvcMonitorRoutes(a *App) {
 		if err := DecodeJSON(r, &req); err != nil {
 			return err
 		}
+		// 同站点可用性：ID 与探测结果由服务端维护，禁止经编辑接口覆盖。
+		stripManagedFields(req, "id", "created_at", "last_status", "last_detail",
+			"last_checked_at", "last_checked_ts", "down_since", "history")
 		if err := svcValidateItem(req, false); err != nil {
 			return err
 		}

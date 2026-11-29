@@ -134,10 +134,14 @@ func hashToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func randomTokenURLSafe() string {
+// randomTokenURLSafe 生成插件令牌。熵源失败必须返回错误：继续返回全零缓冲区
+// 会产出可预测的令牌，等同于插件鉴权被绕过。
+func randomTokenURLSafe() (string, error) {
 	b := make([]byte, 32)
-	_, _ = rand.Read(b)
-	return base64.RawURLEncoding.EncodeToString(b)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
 // --- 公共记录 ---
@@ -524,7 +528,10 @@ func installPlugin(req pluginInstallRequest) (map[string]any, error) {
 		return nil, NewHTTPError(400, "compose 中没有可用的服务定义")
 	}
 
-	token := randomTokenURLSafe()
+	token, err := randomTokenURLSafe()
+	if err != nil {
+		return nil, NewHTTPError(500, "生成插件令牌失败")
+	}
 	panelURL := strings.TrimRight(strings.TrimSpace(req.PanelURL), "/")
 	if panelURL == "" {
 		panelURL = pluginDefaultPanel
@@ -753,7 +760,10 @@ func registerPluginRoutes(a *App) {
 		if getPluginRecord(id) == nil {
 			return NewHTTPError(404, "插件不存在: "+id)
 		}
-		token := randomTokenURLSafe()
+		token, err := randomTokenURLSafe()
+		if err != nil {
+			return NewHTTPError(500, "生成插件令牌失败")
+		}
 		data := loadPluginStore()
 		rec, _ := mapOf(data["plugins"])[id].(map[string]any)
 		if rec == nil {

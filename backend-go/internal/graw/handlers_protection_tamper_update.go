@@ -264,16 +264,25 @@ func mapDockerContainerData(name string) (map[string]any, error) {
 		return nil, NewHTTPError(500, "创建命名卷失败: "+strings.TrimSpace(res.Stderr+res.Stdout))
 	}
 	// 停止旧容器，保证复制期间数据一致。
-	_ = dockerRun(120*time.Second, "stop", cname)
+	if res := dockerRun(120*time.Second, "stop", cname); res.Code != 0 {
+		return nil, NewHTTPError(500, "停止容器失败: "+strings.TrimSpace(res.Stderr+res.Stdout))
+	}
 	helper := "graw_map_tmp_" + randomHex(4)
 	dockerRun(60*time.Second, "rm", "-f", helper)
 	if res := dockerRun(180*time.Second, "run", "-d", "--name", helper,
 		"-v", volume+":/graw-target", "busybox", "sleep", "3600"); res.Code != 0 {
+		// 旧容器已停止：辅助容器创建失败时恢复运行，避免数据库被动宕机。
+		_ = dockerRun(120*time.Second, "start", cname)
 		return nil, NewHTTPError(500, "创建迁移辅助容器失败（需要 busybox 镜像）: "+strings.TrimSpace(res.Stderr+res.Stdout))
 	}
-	// 将旧容器数据复制进辅助容器的命名卷。
-	dockerRun(600*time.Second, "cp", cname+":"+dataPath+"/.", helper+":/graw-target/")
+	// 将旧容器数据复制进辅助容器的命名卷。复制失败时必须中止并恢复旧容器：
+	// 继续重建会把空命名卷挂上去，等同于清空数据库。
+	cpRes := dockerRun(600*time.Second, "cp", cname+":"+dataPath+"/.", helper+":/graw-target/")
 	dockerRun(60*time.Second, "rm", "-f", helper)
+	if cpRes.Code != 0 {
+		_ = dockerRun(120*time.Second, "start", cname)
+		return nil, NewHTTPError(500, "复制容器数据失败: "+strings.TrimSpace(cpRes.Stderr+cpRes.Stdout))
+	}
 	// 在 inspect 数据中追加命名卷挂载后重建。
 	mounts := sliceOf(raw["Mounts"])
 	filtered := []any{}
@@ -609,6 +618,9 @@ func registerTamperRoutes(a *App) {
 	})
 	a.Delete("/api/tamper/sites/{site_id}", write, func(w http.ResponseWriter, r *http.Request) error {
 		id := PathParam(r, "site_id")
+		// 与后台监控/扫描共用 tamperMu：否则监控用旧快照回写时会复活刚删除的站点。
+		tamperMu.Lock()
+		defer tamperMu.Unlock()
 		data := loadTamper()
 		kept := []map[string]any{}
 		for _, s := range tamperSites(data) {
@@ -617,7 +629,9 @@ func registerTamperRoutes(a *App) {
 			}
 		}
 		data["sites"] = kept
-		_ = WriteJSONFile(DataPath("tamper.json"), data)
+		if err := WriteJSONFile(DataPath("tamper.json"), data); err != nil {
+			return err
+		}
 		_ = os.RemoveAll(tamperSiteBackupDir(id))
 		return WriteJSON(w, 200, map[string]any{"ok": true})
 	})

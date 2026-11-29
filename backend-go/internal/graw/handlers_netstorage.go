@@ -220,6 +220,9 @@ func registerNetStorageRoutes(a *App) {
 		if p, ok := req["port"]; ok {
 			req["port"] = int(num(p))
 		}
+		// 连接 ID 由服务端生成：编辑时覆盖会让原条目从列表里「改名」，
+		// 文件浏览/上传等按 ID 调用的接口随即 404。
+		stripManagedFields(req, "id")
 		data := loadNetStorage()
 		conns := nsConnections(data)
 		var conn map[string]any

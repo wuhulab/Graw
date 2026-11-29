@@ -324,24 +324,30 @@ func dockerStats() map[string]map[string]any {
 		if name == "" {
 			continue
 		}
-		cpu := item["CPUPerc"]
-		if cpu == nil {
-			cpu = item["cpu_percent"]
-		}
-		memP := item["MemPerc"]
-		if memP == nil {
-			memP = item["mem_percent"]
-		}
-		memU := item["MemUsage"]
-		if memU == nil {
-			memU = item["mem_usage"]
-		}
-		result[name] = map[string]any{
-			"cpu_percent": parsePercent(cpu), "mem_percent": parsePercent(memP),
-			"mem_usage": str(memU),
-		}
+		result[name] = dockerStatRow(item)
 	}
 	return result
+}
+
+// dockerStatRow 把一条 docker stats JSON 记录转成前端字段。
+// 同时兼容 Docker 的大写键与 podman/旧版的小写键。
+func dockerStatRow(item map[string]any) map[string]any {
+	cpu := item["CPUPerc"]
+	if cpu == nil {
+		cpu = item["cpu_percent"]
+	}
+	memP := item["MemPerc"]
+	if memP == nil {
+		memP = item["mem_percent"]
+	}
+	memU := item["MemUsage"]
+	if memU == nil {
+		memU = item["mem_usage"]
+	}
+	return map[string]any{
+		"cpu_percent": parsePercent(cpu), "mem_percent": parsePercent(memP),
+		"mem_usage": str(memU),
+	}
 }
 
 func dockerMeta() map[string]any {
@@ -507,12 +513,20 @@ func registerDockerRoutes(a *App) {
 		if err != nil {
 			return err
 		}
+		// docker stats 的输出以容器名为 key，而前端传的是容器 ID；
+		// 直接查全局统计表永远匹配不到。这里让 CLI 只统计目标容器
+		// （ID 与名称都支持），也避免为查一个容器而统计所有容器。
+		items, res := dockerJSONLines("stats", "--no-stream", "--format", "{{json .}}", id)
+		if res.Code == 0 && len(items) > 0 {
+			return WriteJSON(w, 200, dockerStatRow(items[0]))
+		}
+		// 回退：兼容不支持位置参数的旧版 CLI（按名称/短 ID 前缀匹配缓存）。
 		cid := id
 		if len(cid) > 12 {
 			cid = cid[:12]
 		}
 		for key, val := range dockerStats() {
-			if key == cid || strings.HasPrefix(key, cid) || strings.Contains(key, cid) {
+			if key == id || key == cid || strings.HasPrefix(key, cid) {
 				return WriteJSON(w, 200, val)
 			}
 		}
@@ -1120,12 +1134,15 @@ func dockerBackupHandler(w http.ResponseWriter, r *http.Request) error {
 	if err := EnsureDir(dir); err != nil {
 		return err
 	}
+	// 文件名只用短 ID 便于识别，但 export 必须使用完整标识：
+	// 前端也可能传容器名称，截断成 12 字符会让 docker 找不到容器。
+	ref := id
 	if len(id) > 12 {
 		id = id[:12]
 	}
 	name := id + "_" + time.Now().Format("20060102_150405") + ".tar"
 	path := filepath.Join(dir, name)
-	res := dockerRun(600*time.Second, "export", "-o", HostVisiblePath(path), id)
+	res := dockerRun(600*time.Second, "export", "-o", HostVisiblePath(path), ref)
 	if res.Code != 0 {
 		return NewHTTPError(500, cleanDockerReason(res.Err, res.Stderr))
 	}

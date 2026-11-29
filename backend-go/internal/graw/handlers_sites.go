@@ -516,6 +516,10 @@ func applyNginxSite(site map[string]any, enabled bool) error {
 	base := webServerBaseDir()
 	if siteStr(site, "type") == siteTypeTCPUDP {
 		streamPath := base + "/stream-enabled/" + id + ".conf"
+		// 站点类型可能从 http 改成 tcp/udp：必须清掉旧的 sites-enabled 链接与
+		// sites-available 配置，否则旧 server 块仍会继续按原域名生效。
+		_ = os.Remove(HostPath(base + "/sites-enabled/" + id + ".conf"))
+		_ = os.Remove(HostPath(base + "/sites-available/" + id + ".conf"))
 		if enabled {
 			if err := writeHostFile(streamPath, nginxStreamConfig(site)); err != nil {
 				return err
@@ -526,6 +530,9 @@ func applyNginxSite(site map[string]any, enabled bool) error {
 		}
 		return nil
 	}
+	// 反向切换（tcp/udp -> http）时必须移除 stream 配置，否则旧端口仍被占用，
+	// 且 nginx 会因为重复监听/无意义 upstream 报错。
+	_ = os.Remove(HostPath(base + "/stream-enabled/" + id + ".conf"))
 	available := base + "/sites-available/" + id + ".conf"
 	enabledPath := base + "/sites-enabled/" + id + ".conf"
 	if enabled {

@@ -648,7 +648,13 @@ func registerSiteAdvancedRoutes(a *App) {
 		}
 		if err := reloadWebServer(); err != nil {
 			if len(old) > 0 {
-				_ = os.WriteFile(real, old, 0o644)
+				if werr := os.WriteFile(real, old, 0o644); werr != nil {
+					return NewHTTPError(500, "配置校验失败，且回滚写入失败："+werr.Error())
+				}
+				_ = reloadWebServer()
+			} else {
+				// 原文件不存在：删掉新写入的坏配置，真正恢复到编辑前状态。
+				_ = os.Remove(real)
 				_ = reloadWebServer()
 			}
 			return NewHTTPError(400, "配置校验失败，已回滚："+err.Error())

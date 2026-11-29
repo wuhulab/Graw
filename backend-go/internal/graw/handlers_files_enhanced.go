@@ -135,6 +135,10 @@ func moveFile(src, dstDir string) (string, error) {
 	if !HostIsDir(dirPath) {
 		return "", NewHTTPError(400, "目标目录不存在")
 	}
+	// 移动等同重命名，必须同样拦截整机级系统目录，避免绕过删除保护。
+	if err := refuseCriticalDelete(srcPath); err != nil {
+		return "", err
+	}
 	if HostDir(srcPath) == dirPath {
 		return "", NewHTTPError(400, "源与目标目录相同")
 	}

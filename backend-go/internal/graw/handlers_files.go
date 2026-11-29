@@ -363,6 +363,10 @@ func filesRenameHandler(w http.ResponseWriter, r *http.Request) error {
 	if !HostExists(src) {
 		return NewHTTPError(404, "Source not found")
 	}
+	// 与删除共用关键路径守卫：否则把 /etc 等目录重命名走即可绕过删除保护。
+	if err := refuseCriticalDelete(src); err != nil {
+		return err
+	}
 	if err := HostRename(src, dst); err != nil {
 		return filesOpError(err, "重命名失败")
 	}
@@ -497,7 +501,10 @@ func filesCopyHandler(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	src, dst := HostPath(srcView), HostPath(dstView)
+	// 自查重只能用「实际路径」比较，但后续文件操作必须继续传「宿主机视角路径」：
+	// uniqueDst / HostCopyPath 内部会再走一次 HostPath 映射，传实际路径会在
+	// 容器部署下被重复叠加 HOST_ROOT（/host/host/...），复制必然失败。
+	srcReal, dstReal := HostPath(srcView), HostPath(dstView)
 	if !HostExists(srcView) {
 		return NewHTTPError(404, "Source not found")
 	}
@@ -506,16 +513,16 @@ func filesCopyHandler(w http.ResponseWriter, r *http.Request) error {
 		if remoteActive() {
 			sep = "/"
 		}
-		if dst == src || strings.HasPrefix(dst+sep, src+sep) {
+		if dstReal == srcReal || strings.HasPrefix(dstReal+sep, srcReal+sep) {
 			return NewHTTPError(400, "不能把目录复制到其自身内部")
 		}
 	}
-	dst = uniqueDst(dst)
-	if err := HostCopyPath(src, dst); err != nil {
+	dstView = uniqueDst(dstView)
+	if err := HostCopyPath(srcView, dstView); err != nil {
 		return filesOpError(err, "复制失败")
 	}
-	AuditRecord("复制", u.Username(), ClientIP(r), req.Src+" -> "+UnhostPath(dst))
-	return WriteJSON(w, 200, map[string]any{"ok": true, "dst": UnhostPath(dst)})
+	AuditRecord("复制", u.Username(), ClientIP(r), req.Src+" -> "+dstView)
+	return WriteJSON(w, 200, map[string]any{"ok": true, "dst": dstView})
 }
 
 func filesCompressHandler(w http.ResponseWriter, r *http.Request) error {

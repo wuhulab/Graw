@@ -532,7 +532,7 @@ func terminalWS(w http.ResponseWriter, r *http.Request) {
 		_ = conn.Close()
 		return
 	}
-	serveTerminal(conn, session, persist, fresh)
+	serveTerminal(conn, session, persist, fresh, r.URL.Query().Get("token"))
 	if persist {
 		AuditRecord("接入持久终端", u.Username(), ClientIP(r), key)
 	} else {
@@ -585,11 +585,11 @@ func containerTerminalWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	AuditRecord("进入容器终端", u.Username(), ClientIP(r), container)
-	serveTerminal(conn, session, false, true)
+	serveTerminal(conn, session, false, true, r.URL.Query().Get("token"))
 	destroyTermSession(key)
 }
 
-func serveTerminal(conn *wsConn, session *termSession, persist, fresh bool) {
+func serveTerminal(conn *wsConn, session *termSession, persist, fresh bool, token string) {
 	if persist {
 		session.mu.Lock()
 		clients := len(session.clients)
@@ -633,6 +633,9 @@ func serveTerminal(conn *wsConn, session *termSession, persist, fresh bool) {
 	}()
 
 	// 输入循环：浏览器 -> 会话。
+	// 每 30 秒复检一次会话有效性：改密/踢出后必须能断开已建立的终端，
+	// 不能只在握手时鉴权（见 ws.go 的 WSStillValid 约定）。
+	lastCheck := time.Now()
 	for {
 		select {
 		case <-done:
@@ -643,6 +646,13 @@ func serveTerminal(conn *wsConn, session *termSession, persist, fresh bool) {
 		if err != nil {
 			closeDone()
 			return
+		}
+		if time.Since(lastCheck) > 30*time.Second {
+			lastCheck = time.Now()
+			if token != "" && !WSStillValid(token) {
+				closeDone()
+				return
+			}
 		}
 		msg := string(data)
 		if msg == heartbeatPing {

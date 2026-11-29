@@ -10,8 +10,11 @@ package graw
 // 这些用例不依赖网络与外部命令，可在任意平台执行。
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -120,5 +123,89 @@ func TestPowerShellEscapeDouble(t *testing.T) {
 	want := "C:\\tmp\\`$(calc)``x`\"y"
 	if got := powershellEscapeDouble(in); got != want {
 		t.Errorf("powershellEscapeDouble(%q) = %q，期望 %q", in, got, want)
+	}
+}
+
+// TestCheckBodyLimitUsesContentLength 验证全局请求体限额读取 r.ContentLength。
+// net/http 会把 Content-Length 从 Header 移到该字段，只读 Header 会让限额永久失效。
+func TestCheckBodyLimitUsesContentLength(t *testing.T) {
+	over := GetConfig().MaxBodyBytes + 1
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	req.ContentLength = over
+	if checkBodyLimit(rec, req) {
+		t.Fatal("超过普通限额的请求应被拒绝")
+	}
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("状态码 = %d，期望 413", rec.Code)
+	}
+
+	// multipart 走上传限额，同样大小的请求应放行。
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/files/upload", nil)
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=x")
+	req.ContentLength = over
+	if !checkBodyLimit(rec, req) {
+		t.Errorf("multipart 请求不应被普通限额拦截，状态码 = %d", rec.Code)
+	}
+
+	// chunked 无法在读取前判断大小，必须 411。
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	req.TransferEncoding = []string{"chunked"}
+	if checkBodyLimit(rec, req) {
+		t.Fatal("chunked 请求应被拒绝")
+	}
+	if rec.Code != http.StatusLengthRequired {
+		t.Errorf("状态码 = %d，期望 411", rec.Code)
+	}
+}
+
+// TestWAFRateUsesValidNginxUnit 验证限流速率换算为 nginx 支持的 r/m。
+// limit_req_zone 不接受 "100r/60s" 这类写法，否则 nginx -t 直接失败。
+func TestWAFRateUsesValidNginxUnit(t *testing.T) {
+	cases := []struct{ count, period, want int }{
+		{100, 60, 100},
+		{100, 0, 100},
+		{100, 1, 6000},
+		{1, 3600, 1},
+		{0, 60, 0},
+	}
+	for _, c := range cases {
+		if got := wafRatePerMinute(c.count, c.period); got != c.want {
+			t.Errorf("wafRatePerMinute(%d, %d) = %d，期望 %d", c.count, c.period, got, c.want)
+		}
+	}
+	data := map[string]any{"sites": []any{map[string]any{
+		"site": "site1", "enabled": true,
+		"frequency": map[string]any{
+			"access": map[string]any{"count": 100, "period": 60},
+		},
+	}}}
+	zones := wafZonesConfig(data)
+	if !strings.Contains(zones, "rate=100r/m;") {
+		t.Errorf("zones 未生成合法速率：\n%s", zones)
+	}
+	if strings.Contains(zones, "r/60s") {
+		t.Errorf("zones 仍包含 nginx 不支持的 r/<秒>s 写法：\n%s", zones)
+	}
+}
+
+// TestBackupCronCommandExpandsDate 验证计划备份文件名中的 $(date) 保留在单引号外。
+// 若整个归档路径被 shellQuote，$() 不会展开，每次备份都会覆盖同一个字面量文件。
+func TestBackupCronCommandExpandsDate(t *testing.T) {
+	if windowsTarget() {
+		t.Skip("Windows 使用 PowerShell 分支，不适用")
+	}
+	cmd, err := backupCronCommand("/var/www/my_site", "/backup", "my_site", 0)
+	if err != nil {
+		t.Fatalf("backupCronCommand: %v", err)
+	}
+	want := "my_site_$(date +\\%Y\\%m\\%d_\\%H\\%M\\%S).tar.gz"
+	if !strings.Contains(cmd, want) {
+		t.Errorf("归档文件名缺少可展开的日期表达式：\n%s", cmd)
+	}
+	if strings.Contains(cmd, "'/backup/my_site_$(date") {
+		t.Errorf("日期表达式被单引号包裹，不会展开：\n%s", cmd)
 	}
 }
