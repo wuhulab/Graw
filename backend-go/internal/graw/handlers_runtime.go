@@ -454,12 +454,19 @@ func validateRuntimeCreate(req *runtimeCreateRequest) error {
 		}
 	}
 	if req.HTMLPort != nil {
-		if !runtimeDigitsRe.MatchString(*req.HTMLPort) {
-			return NewHTTPError(422, "启动端口格式非法")
-		}
-		n, _ := strconv.Atoi(*req.HTMLPort)
-		if n < 1 || n > 65535 {
-			return NewHTTPError(422, "启动端口越界（必须在 1-65535）")
+		// 前端对非 HTML 项目会提交空字符串：空值等价于未设置，不能按非法端口拒绝。
+		v := strings.TrimSpace(*req.HTMLPort)
+		if v == "" {
+			req.HTMLPort = nil
+		} else {
+			if !runtimeDigitsRe.MatchString(v) {
+				return NewHTTPError(422, "启动端口格式非法")
+			}
+			n, _ := strconv.Atoi(v)
+			if n < 1 || n > 65535 {
+				return NewHTTPError(422, "启动端口越界（必须在 1-65535）")
+			}
+			*req.HTMLPort = v
 		}
 	}
 	return nil

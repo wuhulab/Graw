@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/smtp"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -802,6 +803,10 @@ var (
 	svcMonitorMu sync.Mutex
 )
 
+// svcTargetRe 限定监控目标字符集（端口 host:port / 进程名 / systemd 服务名）。
+// 该值会作为 systemctl 参数或远程脚本片段使用，拒绝以 "-" 开头或含空白/分号等字符。
+var svcTargetRe = regexp.MustCompile(`^[A-Za-z0-9_.:/@-]{1,128}$`)
+
 // uptimeProbeStateFields 是探测结果独占字段：后台探测写回时只合并这些字段，
 // 用户同时通过 API 修改的 url/间隔/名称等保持最新值。
 var uptimeProbeStateFields = []string{
@@ -1550,7 +1555,10 @@ func probeSvcItem(item map[string]any) map[string]any {
 		if windowsTarget() {
 			return map[string]any{"status": "unknown", "detail": "systemd 服务检测仅支持 Linux"}
 		}
-		name := str(item["target"])
+		name := strings.TrimSpace(str(item["target"]))
+		if !svcTargetRe.MatchString(name) {
+			return map[string]any{"status": "down", "detail": "服务名非法"}
+		}
 		if HostWhich("systemctl") == "" {
 			return map[string]any{"status": "unknown", "detail": "宿主缺少 systemctl"}
 		}
@@ -1594,8 +1602,8 @@ func svcValidateItem(req map[string]any, isCreate bool) *HTTPError {
 	}
 	if v, ok := req["target"]; ok || isCreate {
 		target := strings.TrimSpace(str(v))
-		if target == "" || len([]rune(target)) > 255 {
-			return NewHTTPError(400, "监控目标必填且不超过 255 个字符")
+		if target == "" || len([]rune(target)) > 128 || !svcTargetRe.MatchString(target) {
+			return NewHTTPError(400, "监控目标必填、不超过 128 个字符，且仅允许字母/数字/._:/@-")
 		}
 		req["target"] = target
 	}
@@ -1807,44 +1815,75 @@ func registerSvcMonitorRoutes(a *App) {
 		if err := DecodeJSON(r, &req); err != nil {
 			return err
 		}
-		if windowsTarget() {
-			return WriteJSON(w, 200, map[string]any{"ok": false, "status": "unknown", "detail": "systemd 服务操作仅支持 Linux"})
+		action := strings.ToLower(strings.TrimSpace(req.Action))
+		switch action {
+		case "start", "stop", "restart", "enable", "disable":
+		default:
+			return NewHTTPError(400, "不支持的服务动作")
 		}
+		svcMonitorMu.Lock()
 		var item map[string]any
 		for _, it := range svcItems(loadSvcMonitor()) {
 			if str(it["id"]) == id {
 				item = it
+				break
 			}
 		}
+		svcMonitorMu.Unlock()
 		if item == nil {
 			return NewHTTPError(404, "监控项不存在")
 		}
-		switch req.Action {
-		case "start", "stop", "restart", "enable", "disable":
-		default:
-			return WriteJSON(w, 200, map[string]any{"ok": false, "status": "unknown", "detail": "不支持的服务动作"})
+		if str(item["kind"]) != "service" {
+			return NewHTTPError(400, "仅 systemd 服务（kind=service）监控项支持处置操作")
 		}
-		res := HostCmd(30*time.Second, "systemctl", req.Action, str(item["target"]))
+		if windowsTarget() {
+			return NewHTTPError(400, "systemd 服务操作仅支持 Linux")
+		}
+		target := strings.TrimSpace(str(item["target"]))
+		if !svcTargetRe.MatchString(target) {
+			return NewHTTPError(400, "服务名非法")
+		}
+		res := HostCmd(30*time.Second, "systemctl", action, target)
 		if res.Code == 127 {
-			return WriteJSON(w, 200, map[string]any{"ok": false, "status": "unknown", "detail": "宿主缺少 systemctl"})
+			return NewHTTPError(400, "宿主缺少 systemctl")
 		}
 		if res.Code != 0 {
 			msg := strings.TrimSpace(res.Stderr + res.Stdout)
-			return WriteJSON(w, 200, map[string]any{
-				"ok": false, "status": "down",
-				"detail": "systemctl " + req.Action + " 失败（exit " + itoa(res.Code) + "）：" + truncateText(msg, 200),
-			})
+			return NewHTTPError(400, "systemctl "+action+" 失败（exit "+itoa(res.Code)+"）："+truncateText(msg, 200))
 		}
-		// 执行成功后回验当前状态与开机自启状态。
+		// 执行成功后回验当前状态与开机自启状态，并写回监控项（前端刷新后仍能显示自启状态）。
 		probe := probeSvcItem(item)
 		isEnabled := false
-		if out := HostCmd(10*time.Second, "systemctl", "is-enabled", str(item["target"])); out.Code == 0 {
+		if out := HostCmd(10*time.Second, "systemctl", "is-enabled", target); out.Code == 0 {
 			isEnabled = strings.TrimSpace(out.Stdout) == "enabled"
+		}
+		detail := "已执行 " + action + "，当前服务状态：" + str(probe["detail"])
+		now := time.Now().Format(time.RFC3339)
+		svcMonitorMu.Lock()
+		data := loadSvcMonitor()
+		items := svcItems(data)
+		for _, it := range items {
+			if str(it["id"]) != id {
+				continue
+			}
+			it["last_status"] = str(probe["status"])
+			it["last_detail"] = detail
+			it["last_checked_at"] = now
+			it["last_checked_ts"] = float64(time.Now().Unix())
+			if str(probe["status"]) == "ok" {
+				it["down_since"] = ""
+			}
+			it["is_enabled"] = isEnabled
+		}
+		data["items"] = items
+		err := WriteJSONFile(DataPath("svcmonitor.json"), data)
+		svcMonitorMu.Unlock()
+		if err != nil {
+			return err
 		}
 		return WriteJSON(w, 200, map[string]any{
 			"ok": true, "status": str(probe["status"]),
-			"detail":     "已执行 " + req.Action + "，当前服务状态：" + str(probe["detail"]),
-			"is_enabled": isEnabled,
+			"detail": detail, "is_enabled": isEnabled,
 		})
 	})
 }

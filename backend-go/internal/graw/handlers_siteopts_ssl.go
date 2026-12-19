@@ -5,13 +5,16 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"hash/fnv"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -381,7 +384,8 @@ func registerRewriteRoutes(a *App) {
 		items := []map[string]any{}
 		for id, t := range rewriteTemplates {
 			items = append(items, map[string]any{
-				"id": id, "name": t["name"], "desc": t["desc"], "content": t["content"],
+				"id": id, "name": t["name"], "desc": t["desc"],
+				"content": t["content"], "nginx": t["content"], "apache": t["content"],
 			})
 		}
 		sort.Slice(items, func(i, j int) bool { return str(items[i]["name"]) < str(items[j]["name"]) })
@@ -391,21 +395,30 @@ func registerRewriteRoutes(a *App) {
 		sites := []map[string]any{}
 		for _, s := range loadSites() {
 			sites = append(sites, map[string]any{
-				"id": str(s["id"]), "name": str(s["name"]), "rewrite": str(s["rewrite"]),
+				"id": str(s["id"]), "name": str(s["name"]), "type": str(s["type"]),
+				"enabled": siteBool(s, "enabled"), "rewrite": str(s["rewrite"]),
 			})
 		}
 		return WriteJSON(w, 200, map[string]any{"sites": sites})
 	})
 	a.Post("/api/rewrite/apply", perm("sites"), func(w http.ResponseWriter, r *http.Request) error {
 		var req struct {
-			SiteID    string `json:"site_id"`
-			RewriteID string `json:"rewrite_id"`
+			SiteID     string `json:"site_id"`
+			TemplateID string `json:"template_id"`
+			RewriteID  string `json:"rewrite_id"`
 		}
 		if err := DecodeJSON(r, &req); err != nil {
 			return err
 		}
-		if _, ok := rewriteTemplates[req.RewriteID]; !ok {
+		templateID := strings.TrimSpace(req.TemplateID)
+		if templateID == "" {
+			templateID = strings.TrimSpace(req.RewriteID)
+		}
+		if _, ok := rewriteTemplates[templateID]; !ok {
 			return NewHTTPError(400, "伪静态模板不存在")
+		}
+		if strings.TrimSpace(req.SiteID) == "" {
+			return NewHTTPError(400, "请选择站点")
 		}
 		sites := loadSites()
 		var site map[string]any
@@ -418,7 +431,11 @@ func registerRewriteRoutes(a *App) {
 		if site == nil {
 			return NewHTTPError(404, "Site not found")
 		}
-		site["rewrite"] = req.RewriteID
+		siteType := siteStr(site, "type")
+		if siteType != siteTypeStatic && siteType != siteTypeSubsite {
+			return NewHTTPError(400, "仅静态网址与子网站支持伪静态规则")
+		}
+		site["rewrite"] = templateID
 		if siteBool(site, "enabled") {
 			if err := applySiteConfig(site, true); err != nil {
 				return err
@@ -430,7 +447,9 @@ func registerRewriteRoutes(a *App) {
 		if err := saveSites(sites); err != nil {
 			return err
 		}
-		return WriteJSON(w, 200, map[string]any{"ok": true, "site_id": req.SiteID, "engine": webServerType()})
+		return WriteJSON(w, 200, map[string]any{
+			"ok": true, "site_id": req.SiteID, "template_id": templateID, "engine": webServerType(),
+		})
 	})
 	a.Post("/api/rewrite/clear", perm("sites"), func(w http.ResponseWriter, r *http.Request) error {
 		var req struct {
@@ -1237,6 +1256,28 @@ func wafRatePerMinute(count, period int) int {
 }
 
 // wafZonesConfig 生成 http 上下文的 map/limit_req_zone 定义（所有启用站点汇总）。
+// wafNginxID 把站点 ID 转换为合法的 nginx 变量/zone 名称片段：
+// nginx 变量名只允许字母/数字/下划线，站点 ID 中的 "-" 等字符必须替换，
+// 同时附加哈希后缀避免不同站点替换后撞名。
+func wafNginxID(id string) string {
+	var b strings.Builder
+	changed := false
+	for _, r := range id {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('_')
+			changed = true
+		}
+	}
+	if !changed && b.Len() > 0 {
+		return b.String()
+	}
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(id))
+	return b.String() + "_" + strconv.FormatUint(uint64(h.Sum32()), 16)
+}
+
 func wafZonesConfig(data map[string]any) string {
 	lines := []string{"# Managed by Graw WAF - zones (http context)", ""}
 	if arr, ok := data["sites"].([]any); ok {
@@ -1249,15 +1290,16 @@ func wafZonesConfig(data map[string]any) string {
 			if !siteIDRe.MatchString(id) {
 				continue
 			}
+			nid := wafNginxID(id)
 			bw := mapOf(m["blackwhite"])
-			lines = append(lines, "map $remote_addr $graw_waf_bl_"+id+" {", "    default 0;")
+			lines = append(lines, "map $remote_addr $graw_waf_bl_"+nid+" {", "    default 0;")
 			for _, ip := range wafStringList(bw["ip_blacklist"]) {
 				if validateIPValue(ip) == nil {
 					lines = append(lines, "    "+ip+" 1;")
 				}
 			}
 			lines = append(lines, "}")
-			lines = append(lines, "map $remote_addr $graw_waf_wl_"+id+" {", "    default 0;")
+			lines = append(lines, "map $remote_addr $graw_waf_wl_"+nid+" {", "    default 0;")
 			for _, ip := range wafStringList(bw["ip_whitelist"]) {
 				if validateIPValue(ip) == nil {
 					lines = append(lines, "    "+ip+" 1;")
@@ -1268,7 +1310,7 @@ func wafZonesConfig(data map[string]any) string {
 			// 与 wafNginxConfig 的 limit_req 判定保持一致：只要 count>0 就定义 zone，
 			// period 缺失时按 60 秒换算，避免站点片段引用未定义 zone 导致 nginx 校验失败。
 			if rate := wafRatePerMinute(intOf(freq["count"]), intOf(freq["period"])); rate > 0 {
-				lines = append(lines, "limit_req_zone $binary_remote_addr zone=graw_waf_req_"+id+
+				lines = append(lines, "limit_req_zone $binary_remote_addr zone=graw_waf_req_"+nid+
 					":10m rate="+itoa(rate)+"r/m;")
 			}
 			lines = append(lines, "")
@@ -1283,6 +1325,7 @@ func wafNginxConfig(cfg map[string]any) string {
 	if !siteIDRe.MatchString(id) {
 		return "# invalid site id\n"
 	}
+	nid := wafNginxID(id)
 	lines := []string{"# Managed by Graw WAF - site " + id, "set $graw_waf_deny 0;", ""}
 	bw := mapOf(cfg["blackwhite"])
 	for _, ip := range wafStringList(bw["ip_blacklist"]) {
@@ -1295,8 +1338,8 @@ func wafNginxConfig(cfg map[string]any) string {
 			lines = append(lines, "allow "+ip+";")
 		}
 	}
-	lines = append(lines, "if ($graw_waf_bl_"+id+" = 1) { set $graw_waf_deny 1; }")
-	lines = append(lines, "if ($graw_waf_wl_"+id+" = 1) { set $graw_waf_deny 0; }")
+	lines = append(lines, "if ($graw_waf_bl_"+nid+" = 1) { set $graw_waf_deny 1; }")
+	lines = append(lines, "if ($graw_waf_wl_"+nid+" = 1) { set $graw_waf_deny 0; }")
 	for _, p := range wafStringList(bw["url_blacklist"]) {
 		if pat := wafSafePattern(p); pat != "" {
 			lines = append(lines, "if ($request_uri ~* \""+pat+"\") { set $graw_waf_deny 1; }")
@@ -1338,7 +1381,7 @@ func wafNginxConfig(cfg map[string]any) string {
 	}
 	if freq := mapOf(mapOf(cfg["frequency"])["access"]); intOf(freq["count"]) > 0 {
 		burst := intOf(freq["count"])
-		lines = append(lines, "limit_req zone=graw_waf_req_"+id+" burst="+itoa(burst)+" nodelay;")
+		lines = append(lines, "limit_req zone=graw_waf_req_"+nid+" burst="+itoa(burst)+" nodelay;")
 		lines = append(lines, "limit_req_status 429;")
 	}
 	if uploadMB := intOf(mapOf(cfg["custom"])["upload_limit_mb"]); uploadMB > 0 {
@@ -1396,7 +1439,7 @@ func ensureWAFInclude() {
 }
 
 // wafApplyAll 生成 zones 与各站点 WAF include，并重写站点配置以挂载/移除 include。
-func wafApplyAll(data map[string]any) int {
+func wafApplyAll(data map[string]any) (int, int) {
 	dir := webServerBaseDir() + "/waf"
 	_ = os.MkdirAll(HostPath(dir), 0o755)
 	zones := "# Managed by Graw WAF\n"
@@ -1405,7 +1448,7 @@ func wafApplyAll(data map[string]any) int {
 		ensureWAFInclude()
 	}
 	_ = writeHostFile(dir+"/zones.conf", zones)
-	written := 0
+	written, skipped := 0, 0
 	enabledIDs := map[string]bool{}
 	if boolOf(data["enabled"]) {
 		if arr, ok := data["sites"].([]any); ok {
@@ -1419,6 +1462,7 @@ func wafApplyAll(data map[string]any) int {
 					continue
 				}
 				if err := writeHostFile(dir+"/"+id+".conf", wafNginxConfig(m)); err != nil {
+					skipped++
 					continue
 				}
 				enabledIDs[id] = true
@@ -1444,7 +1488,7 @@ func wafApplyAll(data map[string]any) int {
 		}
 	}
 	reloadIfNginx()
-	return written
+	return written, skipped
 }
 
 // wafRewriteSite 重新生成某站点的 WAF 片段并刷新其 nginx 配置。
@@ -1499,19 +1543,27 @@ func registerWAFRoutes(a *App) {
 		return WriteJSON(w, 200, map[string]any{"enabled": enabled})
 	})
 	a.Get("/api/waf/sites", perm("sites"), func(w http.ResponseWriter, r *http.Request) error {
-		enabledMap := map[string]bool{}
+		cfgMap := map[string]map[string]any{}
 		if arr, ok := loadWAF()["sites"].([]any); ok {
 			for _, item := range arr {
 				if m, ok := item.(map[string]any); ok {
-					enabledMap[str(m["site"])] = boolOf(m["enabled"])
+					cfgMap[str(m["site"])] = m
 				}
 			}
 		}
 		result := []map[string]any{}
-		for _, s := range loadSites() {
+		for _, s := range mergedSites() {
 			name := str(s["id"])
+			if !siteIDRe.MatchString(name) {
+				continue
+			}
+			cfg, hasCfg := cfgMap[name]
+			enabled := false
+			if hasCfg {
+				enabled = boolOf(cfg["enabled"])
+			}
 			result = append(result, map[string]any{
-				"site": name, "enabled": enabledMap[name], "secured": enabledMap[name],
+				"site": name, "enabled": enabled, "secured": hasCfg,
 			})
 		}
 		return WriteJSON(w, 200, map[string]any{"sites": result, "global_enabled": boolOf(loadWAF()["enabled"])})
@@ -1560,7 +1612,13 @@ func registerWAFRoutes(a *App) {
 			return err
 		}
 		wafApplyAll(data)
-		return WriteJSON(w, 200, map[string]any{"saved": true, "config": body})
+		writeRes := map[string]any{"written": false, "path": webServerBaseDir() + "/waf/" + id + ".conf", "nginx": webServerAvailable("nginx") || webServerAvailable("openresty")}
+		if boolOf(data["enabled"]) && boolOf(body["enabled"]) && siteIDRe.MatchString(id) {
+			if Exists(HostPath(str(writeRes["path"]))) {
+				writeRes["written"] = true
+			}
+		}
+		return WriteJSON(w, 200, map[string]any{"saved": true, "config": body, "write": writeRes})
 	})
 	a.Post("/api/waf/site/{site_id}/disable", perm("sites"), func(w http.ResponseWriter, r *http.Request) error {
 		id := PathParam(r, "site_id")
@@ -1596,8 +1654,8 @@ func registerWAFRoutes(a *App) {
 			wafApplyAll(data)
 			return WriteJSON(w, 200, map[string]any{"ok": false, "message": "全局 WAF 未开启，已移除站点 WAF 引用"})
 		}
-		written := wafApplyAll(data)
-		return WriteJSON(w, 200, map[string]any{"ok": true, "written": written})
+		written, skipped := wafApplyAll(data)
+		return WriteJSON(w, 200, map[string]any{"ok": true, "written": written, "skipped": skipped})
 	})
 	a.Post("/api/waf/logs/record", customAuth(), func(w http.ResponseWriter, r *http.Request) error {
 		// 供 nginx / 外部脚本上报拦截记录（sites 模块管理员或插件令牌均可）。
@@ -1668,25 +1726,81 @@ func registerWAFRoutes(a *App) {
 		return WriteJSON(w, 200, map[string]any{"ok": true})
 	})
 	a.Get("/api/waf/blockmap", perm("sites"), func(w http.ResponseWriter, r *http.Request) error {
+		days := QueryInt(r, "days", 30)
+		if days < 1 {
+			days = 1
+		}
+		if days > 90 {
+			days = 90
+		}
 		var logs []map[string]any
 		_ = ReadJSON(DataPath("waf_logs.json"), &logs)
-		counts := map[string]int{}
+		since := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+		buckets := map[string]int{}
 		for _, l := range logs {
-			ip := str(l["ip"])
-			if ip != "" {
-				counts[ip]++
+			rawTime := strings.TrimSpace(str(l["time"]))
+			if rawTime != "" {
+				t, ok := certParseExpiry(rawTime)
+				if !ok {
+					if parsed, err := time.Parse(time.RFC3339, rawTime); err == nil {
+						t, ok = parsed, true
+					}
+				}
+				if ok && t.Before(since) {
+					continue
+				}
+			}
+			geo := strings.TrimSpace(str(l["geo"]))
+			if geo == "" {
+				geo = wafGeoOfIP(str(l["ip"]))
+			}
+			buckets[geo]++
+		}
+		data := []map[string]any{}
+		total := 0
+		for geo, count := range buckets {
+			data = append(data, map[string]any{"geo": geo, "count": count})
+			total += count
+		}
+		sort.Slice(data, func(i, j int) bool {
+			ci, cj := intOf(data[i]["count"]), intOf(data[j]["count"])
+			if ci != cj {
+				return ci > cj
+			}
+			return str(data[i]["geo"]) < str(data[j]["geo"])
+		})
+		return WriteJSON(w, 200, map[string]any{"days": days, "data": data, "total": total})
+	})
+}
+
+// wafGeoOfIP 是拦截地图的朴素 IP 归属兜底（与旧版 Python _ip_to_geo 口径一致）：
+// 私有/回环单独标记，公网 IPv4 按首字节粗略分桶，未配置 GeoIP 库时也能展示分布。
+func wafGeoOfIP(ipStr string) string {
+	ip := net.ParseIP(strings.TrimSpace(ipStr))
+	if ip == nil {
+		return "unknown"
+	}
+	if ip.IsLoopback() {
+		return "本机回环"
+	}
+	if ip.IsPrivate() {
+		return "私有 IP"
+	}
+	if v4 := ip.To4(); v4 != nil {
+		b := int(v4[0])
+		ranges := []struct {
+			start int
+			label string
+		}{
+			{216, "北美"}, {200, "南美"}, {180, "中国互联"}, {103, "亚太"},
+			{80, "欧洲"}, {79, "欧洲"}, {58, "亚太"}, {42, "中国互联"},
+			{36, "亚太"}, {26, "北美"}, {24, "北美"}, {1, "北美"}, {0, "全球未知"},
+		}
+		for _, r := range ranges {
+			if b >= r.start {
+				return r.label
 			}
 		}
-		items := []map[string]any{}
-		for ip, c := range counts {
-			items = append(items, map[string]any{"ip": ip, "count": c})
-		}
-		sort.Slice(items, func(i, j int) bool {
-			return intOf(items[i]["count"]) > intOf(items[j]["count"])
-		})
-		if len(items) > 100 {
-			items = items[:100]
-		}
-		return WriteJSON(w, 200, map[string]any{"items": items})
-	})
+	}
+	return "全球未知"
 }

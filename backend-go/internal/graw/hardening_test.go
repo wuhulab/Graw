@@ -735,3 +735,168 @@ func TestValidateLogWritePath(t *testing.T) {
 		t.Fatal("不存在的文件不应允许清空")
 	}
 }
+
+// TestToolboxPortViewParsesSSOutput 验证端口排查解析 ss 输出时取的是 Local Address
+// 而不是 Peer Address，且能解析进程名与 PID。
+func TestToolboxPortViewParsesSSOutput(t *testing.T) {
+	output := "State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess\n" +
+		`LISTEN 0      4096   127.0.0.1:8080      0.0.0.0:*    users:(("nginx",pid=1234,fd=6))` + "\n" +
+		`LISTEN 0      128    [::]:443            [::]:*       users:(("caddy",pid=5678,fd=7))` + "\n"
+	items := parseToolboxSSOutput(output)
+	if len(items) != 2 {
+		t.Fatalf("解析条目数 = %d，期望 2", len(items))
+	}
+	if items[0]["port"] != "8080" || items[0]["proto"] != "tcp" || items[0]["process"] != "nginx" {
+		t.Fatalf("第一条解析错误: %v", items[0])
+	}
+	if pid, ok := items[0]["pid"].(int); !ok || pid != 1234 {
+		t.Fatalf("第一条 pid 解析错误: %v", items[0]["pid"])
+	}
+	if items[1]["port"] != "443" || items[1]["proto"] != "tcp6" {
+		t.Fatalf("IPv6 条目解析错误: %v", items[1])
+	}
+}
+
+// TestToolboxPortViewParsesNetstatOutput 验证回退解析 netstat 输出。
+func TestToolboxPortViewParsesNetstatOutput(t *testing.T) {
+	output := "Active Internet connections\n" +
+		"Proto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name\n" +
+		"tcp        0      0 0.0.0.0:22              0.0.0.0:*               LISTEN      999/sshd\n"
+	items := parseToolboxNetstatLinux(output)
+	if len(items) != 1 || items[0]["port"] != "22" || items[0]["process"] != "sshd" {
+		t.Fatalf("netstat 解析错误: %v", items)
+	}
+}
+
+// TestToolboxHashUsesFrontendAlgoField 验证哈希工具接受前端字段 algo 并支持算法切换。
+func TestToolboxHashUsesFrontendAlgoField(t *testing.T) {
+	res, err := execToolboxTool("hash", map[string]any{"text": "abc", "algo": "md5"})
+	if err != nil {
+		t.Fatalf("hash md5 失败: %v", err)
+	}
+	if res != "900150983cd24fb0d6963f7d28e17f72" {
+		t.Fatalf("md5 结果 = %v", res)
+	}
+	res, err = execToolboxTool("hash", map[string]any{"text": "abc", "algorithm": "sha1"})
+	if err != nil {
+		t.Fatalf("hash sha1 失败: %v", err)
+	}
+	if res != "a9993e364706816aba3e25717850c26c9cd0d89d" {
+		t.Fatalf("sha1 结果 = %v", res)
+	}
+	if _, err := execToolboxTool("hash", map[string]any{"text": "abc", "algo": "nope"}); err == nil {
+		t.Fatal("不支持的哈希算法应报错")
+	}
+}
+
+// TestToolboxPortScanAndDNSValidation 验证端口扫描区间与 DNS 类型校验。
+func TestToolboxPortScanAndDNSValidation(t *testing.T) {
+	if _, err := execToolboxTool("port_scan", map[string]any{"host": "127.0.0.1", "start_port": 1, "end_port": 300}); err == nil {
+		t.Fatal("超过 200 个端口应被拒绝")
+	}
+	if _, err := execToolboxTool("port_scan", map[string]any{"host": "127.0.0.1", "start_port": 10, "end_port": 5}); err == nil {
+		t.Fatal("结束端口小于起始端口应被拒绝")
+	}
+	if _, err := execToolboxTool("dns_lookup", map[string]any{"domain": "example.com", "type": "BAD"}); err == nil {
+		t.Fatal("非法 DNS 类型应被拒绝")
+	}
+	if _, err := execToolboxTool("dns_lookup", map[string]any{"domain": "bad domain"}); err == nil {
+		t.Fatal("非法域名应被拒绝")
+	}
+}
+
+// TestRuntimeCreateAllowsEmptyHTMLPort 验证前端非 HTML 项目提交的空 html_port 不被误判为非法。
+func TestRuntimeCreateAllowsEmptyHTMLPort(t *testing.T) {
+	empty := ""
+	req := runtimeCreateRequest{Type: "python", Name: "demo", ProjectDir: "/tmp", HTMLPort: &empty}
+	if err := validateRuntimeCreate(&req); err != nil {
+		t.Fatalf("空 html_port 应等价于未设置: %v", err)
+	}
+	if req.HTMLPort != nil {
+		t.Fatalf("空 html_port 应归一化为 nil: %v", *req.HTMLPort)
+	}
+	bad := "abc"
+	req = runtimeCreateRequest{Type: "html", Name: "demo", ProjectDir: "/tmp", HTMLPort: &bad}
+	if err := validateRuntimeCreate(&req); err == nil {
+		t.Fatal("非法 html_port 应被拒绝")
+	}
+	good := "8080"
+	req = runtimeCreateRequest{Type: "html", Name: "demo", ProjectDir: "/tmp", HTMLPort: &good}
+	if err := validateRuntimeCreate(&req); err != nil {
+		t.Fatalf("合法 html_port 应通过: %v", err)
+	}
+}
+
+// TestWAFHelpers 验证 WAF 变量名净化与拦截地图 IP 归属兜底。
+func TestWAFHelpers(t *testing.T) {
+	id := wafNginxID("demo-site")
+	if strings.Contains(id, "-") || id == "" {
+		t.Fatalf("WAF nginx 变量名不应包含中划线: %q", id)
+	}
+	if wafNginxID("demo_site") == id {
+		t.Fatalf("不同站点 ID 替换后不应撞名: %q", id)
+	}
+	if got := wafGeoOfIP("127.0.0.1"); got != "本机回环" {
+		t.Fatalf("回环归属 = %q", got)
+	}
+	if got := wafGeoOfIP("10.0.0.1"); got != "私有 IP" {
+		t.Fatalf("私网归属 = %q", got)
+	}
+}
+
+// TestTamperStatusAndIgnore 验证防篡改临时/手动停用状态语义与忽略规则。
+func TestTamperStatusAndIgnore(t *testing.T) {
+	now := time.Now()
+	data := map[string]any{
+		"enabled": true, "disabled_until": nil,
+		"sites": []any{map[string]any{"site_id": "s1", "enabled": true}}, "history": []any{},
+	}
+	if tamperTemporarilyDisabled(data) {
+		t.Fatal("未设置 disabled_until 时不应判为临时停用")
+	}
+	data["disabled_until"] = ""
+	if tamperTemporarilyDisabled(data) {
+		t.Fatal("空字符串 disabled_until 不应判为临时停用")
+	}
+	data["disabled_until"] = now.Add(time.Hour).Format(time.RFC3339)
+	if !tamperTemporarilyDisabled(data) {
+		t.Fatal("未来时间应判为临时停用")
+	}
+	status := tamperStatusPayload(data)
+	if status["temporarily_disabled"] != true || status["enabled"] != true {
+		t.Fatalf("临时停用状态载荷错误: %v", status)
+	}
+	manual := map[string]any{
+		"enabled": false, "disabled_until": nil,
+		"sites": []any{}, "history": []any{},
+	}
+	status = tamperStatusPayload(manual)
+	if status["temporarily_disabled"] != false || status["enabled"] != false {
+		t.Fatalf("手动关闭状态载荷错误: %v", status)
+	}
+	if !tamperIgnored([]string{".git", "*.log"}, "app.log") {
+		t.Fatal("*.log 应命中忽略规则")
+	}
+	if !tamperIgnored([]string{".git"}, ".git/config") {
+		t.Fatal(".git 目录应命中忽略规则")
+	}
+	if tamperIgnored([]string{".git"}, "index.php") {
+		t.Fatal("正常文件不应被忽略")
+	}
+}
+
+// TestSvcValidateItemRejectsInjectedTarget 验证服务监控目标字符集校验。
+func TestSvcValidateItemRejectsInjectedTarget(t *testing.T) {
+	req := map[string]any{"name": "s", "kind": "service", "target": "nginx; rm -rf /"}
+	if err := svcValidateItem(req, true); err == nil {
+		t.Fatal("含分号的监控目标应被拒绝")
+	}
+	req = map[string]any{"name": "s", "kind": "service", "target": "nginx.service"}
+	if err := svcValidateItem(req, true); err != nil {
+		t.Fatalf("合法服务名应通过: %v", err)
+	}
+	req = map[string]any{"name": "p", "kind": "port", "target": "127.0.0.1:80"}
+	if err := svcValidateItem(req, true); err != nil {
+		t.Fatalf("合法端口目标应通过: %v", err)
+	}
+}

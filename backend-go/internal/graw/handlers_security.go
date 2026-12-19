@@ -296,36 +296,262 @@ var toolboxHostRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-
 // 该正则守卫同时被 CodeQL 识别为 SSRF 净化点。
 var probeURLRe = regexp.MustCompile(`^https?://[^\s]+$`)
 
-func registerToolboxRoutes(a *App) {
-	a.Get("/api/toolbox/portview", perm("toolbox"), func(w http.ResponseWriter, r *http.Request) error {
-		items := []map[string]any{}
-		res := HostCmd(10*time.Second, "ss", "-tlnp")
-		if res.Code != 0 {
-			res = runCommand(10*time.Second, "netstat", "-tlnp")
+// toolboxProcInfo 是端口视图中的进程归属（pid 可为 nil）。
+type toolboxProcInfo struct {
+	pid  any
+	name string
+}
+
+var (
+	toolboxSSProcRe      = regexp.MustCompile(`"([^"]+)"\s*,\s*pid=(\d+)`)
+	toolboxNetstatProcRe = regexp.MustCompile(`^(\d+)/(.+)$`)
+	toolboxWinNetstatRe  = regexp.MustCompile(`(?i)^\s*TCP\s+(\S+)\s+\S+\s+LISTENING\s+(\d+)\s*$`)
+)
+
+// parseToolboxLocalAddr 从监听地址提取端口与协议族，支持 0.0.0.0:80、[::]:80、*:80。
+func parseToolboxLocalAddr(local string) (string, string) {
+	local = strings.TrimSpace(local)
+	if local == "" {
+		return "", ""
+	}
+	if strings.HasPrefix(local, "[") {
+		end := strings.Index(local, "]:")
+		if end < 0 {
+			return "", ""
 		}
-		for _, line := range strings.Split(res.Stdout, "\n") {
-			fields := strings.Fields(line)
-			if len(fields) < 4 || (fields[0] != "LISTEN" && !strings.HasPrefix(fields[0], "tcp")) {
-				continue
-			}
-			local := fields[len(fields)-2]
-			if strings.HasPrefix(fields[0], "tcp") && len(fields) >= 4 {
-				local = fields[3]
-			}
-			idx := strings.LastIndex(local, ":")
-			if idx < 0 {
-				continue
-			}
-			port, _ := strconv.Atoi(local[idx+1:])
-			proc := ""
-			if len(fields) >= 6 {
-				proc = fields[len(fields)-1]
-			}
+		port := local[end+2:]
+		if port == "" || !isDigits(port) {
+			return "", ""
+		}
+		return port, "tcp6"
+	}
+	idx := strings.LastIndex(local, ":")
+	if idx < 0 {
+		return "", ""
+	}
+	port := local[idx+1:]
+	if port == "" || !isDigits(port) {
+		return "", ""
+	}
+	ip := local[:idx]
+	if strings.Contains(ip, ":") {
+		return port, "tcp6"
+	}
+	return port, "tcp"
+}
+
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func parseToolboxProcs(procField string) []toolboxProcInfo {
+	out := []toolboxProcInfo{}
+	for _, m := range toolboxSSProcRe.FindAllStringSubmatch(procField, -1) {
+		pid, _ := strconv.Atoi(m[2])
+		out = append(out, toolboxProcInfo{pid: pid, name: m[1]})
+	}
+	if len(out) > 0 {
+		return out
+	}
+	if m := toolboxNetstatProcRe.FindStringSubmatch(strings.TrimSpace(procField)); len(m) == 3 {
+		pid, _ := strconv.Atoi(m[1])
+		out = append(out, toolboxProcInfo{pid: pid, name: m[2]})
+	}
+	return out
+}
+
+// parseToolboxSSOutput 解析 `ss -tlnp` 的监听条目。
+// ss 输出列：State Recv-Q Send-Q Local Peer Process...
+func parseToolboxSSOutput(output string) []map[string]any {
+	items := []map[string]any{}
+	for _, line := range strings.Split(output, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 5 || fields[0] != "LISTEN" {
+			continue
+		}
+		local := fields[3]
+		port, proto := parseToolboxLocalAddr(local)
+		if port == "" {
+			continue
+		}
+		procField := ""
+		if len(fields) > 5 {
+			procField = strings.Join(fields[5:], " ")
+		}
+		procs := parseToolboxProcs(procField)
+		if len(procs) == 0 {
+			procs = []toolboxProcInfo{{pid: nil, name: ""}}
+		}
+		for _, pr := range procs {
 			items = append(items, map[string]any{
-				"port": port, "proto": "tcp", "address": local, "process": proc,
+				"port": port, "proto": proto, "pid": pr.pid,
+				"process": pr.name, "address": local,
 			})
 		}
-		return WriteJSON(w, 200, map[string]any{"ports": items})
+	}
+	return items
+}
+
+// parseToolboxNetstatLinux 解析 Linux `netstat -tlnp` 的监听条目。
+func parseToolboxNetstatLinux(output string) []map[string]any {
+	items := []map[string]any{}
+	for _, line := range strings.Split(output, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 6 {
+			continue
+		}
+		protoField := strings.ToLower(fields[0])
+		if !strings.HasPrefix(protoField, "tcp") || fields[len(fields)-1] != "LISTEN" && fields[5] != "LISTEN" {
+			// 兼容 "tcp 0 0 local peer LISTEN pid/proc" 与 BusyBox 列顺序差异
+			if !strings.HasPrefix(protoField, "tcp") || !strings.Contains(line, "LISTEN") {
+				continue
+			}
+		}
+		local := fields[3]
+		port, proto := parseToolboxLocalAddr(local)
+		if port == "" {
+			continue
+		}
+		procField := ""
+		for i := 5; i < len(fields); i++ {
+			if fields[i] == "LISTEN" {
+				continue
+			}
+			procField = fields[i]
+			break
+		}
+		procs := parseToolboxProcs(procField)
+		if len(procs) == 0 {
+			procs = []toolboxProcInfo{{pid: nil, name: ""}}
+		}
+		for _, pr := range procs {
+			items = append(items, map[string]any{
+				"port": port, "proto": proto, "pid": pr.pid,
+				"process": pr.name, "address": local,
+			})
+		}
+	}
+	return items
+}
+
+// parseToolboxNetstatWindows 解析 Windows `netstat -ano` 的监听条目。
+func parseToolboxNetstatWindows(output string) []map[string]any {
+	items := []map[string]any{}
+	for _, line := range strings.Split(output, "\n") {
+		m := toolboxWinNetstatRe.FindStringSubmatch(line)
+		if len(m) != 3 {
+			continue
+		}
+		port, proto := parseToolboxLocalAddr(m[1])
+		if port == "" {
+			continue
+		}
+		pid, _ := strconv.Atoi(m[2])
+		items = append(items, map[string]any{
+			"port": port, "proto": proto, "pid": pid, "process": "", "address": m[1],
+		})
+	}
+	return items
+}
+
+// toolboxDockerPIDMap 返回运行中容器的 PID -> 容器短 ID 映射，用于端口归属判断。
+func toolboxDockerPIDMap() map[int]string {
+	mapping := map[int]string{}
+	res := dockerRun(10*time.Second, "ps", "--no-trunc", "-q")
+	if res.Code != 0 {
+		return mapping
+	}
+	ids := []string{}
+	for _, line := range strings.Split(res.Stdout, "\n") {
+		if id := strings.TrimSpace(line); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return mapping
+	}
+	if len(ids) > 100 {
+		ids = ids[:100]
+	}
+	args := append([]string{"inspect", "--format", "{{.State.Pid}} {{.Id}}"}, ids...)
+	res2 := dockerRun(25*time.Second, args...)
+	if res2.Code != 0 {
+		return mapping
+	}
+	for _, line := range strings.Split(res2.Stdout, "\n") {
+		parts := strings.Fields(line)
+		if len(parts) < 2 {
+			continue
+		}
+		pid, err := strconv.Atoi(parts[0])
+		if err != nil || pid <= 0 {
+			continue
+		}
+		id := parts[1]
+		if len(id) > 12 {
+			id = id[:12]
+		}
+		mapping[pid] = id
+	}
+	return mapping
+}
+
+// toolboxPortView 汇总当前节点的监听端口，供「端口排查」面板展示。
+func toolboxPortView(filter string) []map[string]any {
+	var items []map[string]any
+	if windowsTarget() {
+		res := runCommand(10*time.Second, "netstat", "-ano")
+		items = parseToolboxNetstatWindows(res.Stdout)
+	} else {
+		res := HostCmd(10*time.Second, "ss", "-tlnp")
+		if res.Code == 0 {
+			items = parseToolboxSSOutput(res.Stdout)
+		}
+		if len(items) == 0 {
+			res = HostCmd(10*time.Second, "netstat", "-tlnp")
+			items = parseToolboxNetstatLinux(res.Stdout)
+		}
+	}
+	pidMap := toolboxDockerPIDMap()
+	kw := strings.ToLower(strings.TrimSpace(filter))
+	filtered := []map[string]any{}
+	for _, item := range items {
+		cid := ""
+		if pid, ok := item["pid"].(int); ok && pid > 0 {
+			cid = pidMap[pid]
+		}
+		item["container_id"] = cid
+		if kw != "" {
+			hay := strings.ToLower(str(item["port"]) + " " + str(item["process"]) + " " + cid)
+			if !strings.Contains(hay, kw) {
+				continue
+			}
+		}
+		filtered = append(filtered, item)
+	}
+	sort.SliceStable(filtered, func(i, j int) bool {
+		pi, _ := strconv.Atoi(str(filtered[i]["port"]))
+		pj, _ := strconv.Atoi(str(filtered[j]["port"]))
+		if pi != pj {
+			return pi < pj
+		}
+		return str(filtered[i]["proto"]) < str(filtered[j]["proto"])
+	})
+	return filtered
+}
+
+func registerToolboxRoutes(a *App) {
+	a.Get("/api/toolbox/portview", perm("toolbox"), func(w http.ResponseWriter, r *http.Request) error {
+		items := toolboxPortView(strings.TrimSpace(r.URL.Query().Get("filter")))
+		return WriteJSON(w, 200, map[string]any{"items": items})
 	})
 	a.Get("/api/toolbox/scripts", perm("toolbox"), func(w http.ResponseWriter, r *http.Request) error {
 		var scripts []map[string]any
@@ -435,15 +661,25 @@ func execToolboxTool(tool string, args map[string]any) (any, error) {
 		}
 		return string(b), nil
 	case "hash":
-		algo, _ := args["algorithm"].(string)
+		// 前端表单字段名为 algo，兼容旧调用方的 algorithm；默认 md5（与旧版 Python 一致）。
+		algo, _ := args["algo"].(string)
+		if strings.TrimSpace(algo) == "" {
+			algo, _ = args["algorithm"].(string)
+		}
+		algo = strings.ToLower(strings.TrimSpace(algo))
+		if algo == "" {
+			algo = "md5"
+		}
 		var h hash.Hash
-		switch strings.ToLower(algo) {
+		switch algo {
 		case "md5":
 			h = md5.New()
 		case "sha1":
 			h = sha1.New()
-		default:
+		case "sha256":
 			h = sha256.New()
+		default:
+			return nil, NewHTTPError(400, "不支持的哈希算法："+algo)
 		}
 		h.Write([]byte(text))
 		return hex.EncodeToString(h.Sum(nil)), nil
@@ -470,26 +706,55 @@ func execToolboxTool(tool string, args map[string]any) (any, error) {
 			return nil, NewHTTPError(400, "主机地址非法")
 		}
 		ports := []int{}
-		switch v := args["ports"].(type) {
-		case []any:
-			for _, item := range v {
-				ports = append(ports, int(num(item)))
+		// 前端表单传 start_port/end_port 区间；兼容旧调用方的 ports 列表。
+		_, hasStart := args["start_port"]
+		_, hasEnd := args["end_port"]
+		rangeMode := hasStart || hasEnd
+		startPort, endPort := 0, 0
+		if rangeMode {
+			startPort = int(num(args["start_port"]))
+			endPort = int(num(args["end_port"]))
+			if startPort == 0 {
+				startPort = 1
 			}
-		case []int:
-			ports = v
-		case string:
-			for _, part := range strings.Split(v, ",") {
-				if n, err := strconv.Atoi(strings.TrimSpace(part)); err == nil {
-					ports = append(ports, n)
+			if endPort == 0 {
+				endPort = startPort
+			}
+			if startPort < 1 || startPort > 65535 || endPort < 1 || endPort > 65535 {
+				return nil, NewHTTPError(400, "端口必须在 1-65535 之间")
+			}
+			if endPort < startPort {
+				return nil, NewHTTPError(400, "结束端口不能小于起始端口")
+			}
+			if endPort-startPort+1 > 200 {
+				return nil, NewHTTPError(400, "单次最多扫描 200 个端口")
+			}
+			for p := startPort; p <= endPort; p++ {
+				ports = append(ports, p)
+			}
+		} else {
+			switch v := args["ports"].(type) {
+			case []any:
+				for _, item := range v {
+					ports = append(ports, int(num(item)))
+				}
+			case []int:
+				ports = v
+			case string:
+				for _, part := range strings.Split(v, ",") {
+					if n, err := strconv.Atoi(strings.TrimSpace(part)); err == nil {
+						ports = append(ports, n)
+					}
 				}
 			}
+			if len(ports) == 0 {
+				ports = []int{22, 80, 443, 3306, 6379, 8080}
+			}
+			if len(ports) > 200 {
+				return nil, NewHTTPError(400, "单次最多扫描 200 个端口")
+			}
 		}
-		if len(ports) == 0 {
-			ports = []int{22, 80, 443, 3306, 6379, 8080}
-		}
-		if len(ports) > 200 {
-			return nil, NewHTTPError(400, "单次最多扫描 200 个端口")
-		}
+		openPorts := []int{}
 		results := []map[string]any{}
 		if remoteActive() {
 			// bash 的 /dev/tcp 不支持 IPv6 字面量；与其拼出必然失败的脚本，不如直接说明。
@@ -519,20 +784,33 @@ func execToolboxTool(tool string, args map[string]any) (any, error) {
 				if p < 1 || p > 65535 {
 					continue
 				}
-				results = append(results, map[string]any{"port": p, "open": openMap[p]})
+				open := openMap[p]
+				if open {
+					openPorts = append(openPorts, p)
+				}
+				results = append(results, map[string]any{"port": p, "open": open})
 			}
-			return results, nil
+		} else {
+			for _, p := range ports {
+				if p < 1 || p > 65535 {
+					continue
+				}
+				conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, itoa(p)), 500*time.Millisecond)
+				open := err == nil
+				if conn != nil {
+					conn.Close()
+				}
+				if open {
+					openPorts = append(openPorts, p)
+				}
+				results = append(results, map[string]any{"port": p, "open": open})
+			}
 		}
-		for _, p := range ports {
-			if p < 1 || p > 65535 {
-				continue
-			}
-			conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, itoa(p)), 500*time.Millisecond)
-			open := err == nil
-			if conn != nil {
-				conn.Close()
-			}
-			results = append(results, map[string]any{"port": p, "open": open})
+		if rangeMode {
+			return map[string]any{
+				"host": host, "start_port": startPort, "end_port": endPort,
+				"open_ports": openPorts, "closed_count": len(ports) - len(openPorts),
+			}, nil
 		}
 		return results, nil
 	case "whois":
@@ -553,11 +831,15 @@ func execToolboxTool(tool string, args map[string]any) (any, error) {
 		if !toolboxHostRe.MatchString(host) && net.ParseIP(host) == nil {
 			return nil, NewHTTPError(400, "主机地址非法")
 		}
+		count := int(num(args["count"]))
+		if count < 1 || count > 10 {
+			count = 4
+		}
 		var res CmdResult
 		if windowsTarget() {
-			res = HostCmd(30*time.Second, "ping", "-n", "4", host)
+			res = HostCmd(30*time.Second, "ping", "-n", itoa(count), host)
 		} else {
-			res = HostCmd(30*time.Second, "ping", "-c", "4", host)
+			res = HostCmd(30*time.Second, "ping", "-c", itoa(count), host)
 		}
 		out := res.Stdout + res.Stderr
 		if len(out) > 30000 {
@@ -569,24 +851,40 @@ func execToolboxTool(tool string, args map[string]any) (any, error) {
 		if !toolboxHostRe.MatchString(host) && net.ParseIP(host) == nil {
 			return nil, NewHTTPError(400, "主机地址非法")
 		}
-		name := "traceroute"
-		if windowsTarget() {
-			name = "tracert"
+		maxHops := int(num(args["max_hops"]))
+		if maxHops < 1 || maxHops > 30 {
+			maxHops = 15
 		}
-		res := HostCmd(30*time.Second, name, host)
+		var res CmdResult
+		if windowsTarget() {
+			res = HostCmd(30*time.Second, "tracert", "-h", itoa(maxHops), host)
+		} else if HostWhich("mtr") != "" {
+			res = HostCmd(30*time.Second, "mtr", "-r", "-n", "-c", "1", "-m", itoa(maxHops), host)
+		} else {
+			res = HostCmd(30*time.Second, "traceroute", "-n", "-m", itoa(maxHops), host)
+		}
 		out := res.Stdout + res.Stderr
 		if len(out) > 30000 {
 			out = out[:30000]
 		}
 		return out, nil
 	case "dns_lookup":
-		host, _ := args["host"].(string)
+		// 前端字段名为 domain，兼容旧调用方的 host。
+		host, _ := args["domain"].(string)
+		if strings.TrimSpace(host) == "" {
+			host, _ = args["host"].(string)
+		}
+		host = strings.TrimSpace(host)
 		if !toolboxHostRe.MatchString(host) {
 			return nil, NewHTTPError(400, "域名格式非法")
 		}
 		qtype, _ := args["type"].(string)
+		qtype = strings.ToUpper(strings.TrimSpace(qtype))
 		if qtype == "" {
 			qtype = "A"
+		}
+		if qtype != "A" && qtype != "AAAA" && qtype != "CNAME" && qtype != "MX" && qtype != "TXT" && qtype != "NS" {
+			return nil, NewHTTPError(400, "不支持的 DNS 类型："+qtype)
 		}
 		res := HostCmd(10*time.Second, "nslookup", "-type="+qtype, host)
 		out := res.Stdout + res.Stderr
@@ -603,10 +901,14 @@ func execToolboxTool(tool string, args map[string]any) (any, error) {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
 			return nil, NewHTTPError(400, "仅支持 http/https URL 且不允许 userinfo")
 		}
+		timeout := int(num(args["timeout"]))
+		if timeout < 3 || timeout > 60 {
+			timeout = 15
+		}
 		start := time.Now()
 		// 与其它出站请求一致走 SSRF 防护客户端：允许探测本机/内网服务（工具箱用途），
 		// 但仍拒绝链路本地（含云 metadata）、组播与保留地址，并逐跳校验重定向。
-		client := NewSafeHTTPClient(15*time.Second, true, true, true)
+		client := NewSafeHTTPClient(time.Duration(timeout)*time.Second, true, true, true)
 		resp, err := client.Get(u.String())
 		if err != nil {
 			return nil, NewHTTPError(502, err.Error())

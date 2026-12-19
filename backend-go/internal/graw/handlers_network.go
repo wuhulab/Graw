@@ -274,7 +274,14 @@ func netmapProxyHandler(w http.ResponseWriter, r *http.Request) error {
 	}
 	sub := PathParam(r, "sub_path")
 	base.Path = strings.TrimRight(base.Path, "/") + "/" + strings.TrimLeft(sub, "/")
-	base.RawQuery = netmapStripAuthQuery(r.URL.RawQuery)
+	// 保留映射目标 URL 自带的查询参数，再追加（已剥离面板令牌的）请求查询参数。
+	if reqQuery := netmapStripAuthQuery(r.URL.RawQuery); reqQuery != "" {
+		if base.RawQuery != "" {
+			base.RawQuery += "&" + reqQuery
+		} else {
+			base.RawQuery = reqQuery
+		}
+	}
 	var body io.Reader
 	if r.Body != nil && r.Method != http.MethodGet && r.Method != http.MethodHead {
 		data, _ := io.ReadAll(io.LimitReader(r.Body, 16<<20))

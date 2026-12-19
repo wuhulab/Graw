@@ -253,7 +253,7 @@ func mapDockerContainerData(name string) (map[string]any, error) {
 			if typ == "bind" || (typ == "volume" && !strings.HasPrefix(str(mm["Name"]), "/")) {
 				return map[string]any{
 					"ok": true, "already": true, "container": cname,
-					"volume": str(mm["Name"]), "path": dataPath,
+					"volume": str(mm["Name"]), "path": dataPath, "data_dir": dataPath,
 					"message": "数据目录已持久化映射，无需迁移",
 				}, nil
 			}
@@ -301,7 +301,7 @@ func mapDockerContainerData(name string) (map[string]any, error) {
 	}
 	return map[string]any{
 		"ok": true, "already": false, "container": cname,
-		"volume": volume, "path": dataPath, "new_container_id": newID,
+		"volume": volume, "path": dataPath, "data_dir": dataPath, "new_container_id": newID,
 		"message": "已迁移到命名卷并重建容器",
 	}, nil
 }
@@ -349,9 +349,76 @@ func loadTamper() map[string]any {
 	data := map[string]any{"enabled": true, "disabled_until": nil, "sites": []any{}, "history": []any{}}
 	_ = ReadJSON(DataPath("tamper.json"), &data)
 	if data == nil {
-		return map[string]any{"enabled": true, "sites": []any{}, "history": []any{}}
+		return map[string]any{"enabled": true, "disabled_until": nil, "sites": []any{}, "history": []any{}}
+	}
+	// 历史版本用空字符串表示「无临时停用」，统一归一化为 nil，避免前端误判 temporarily_disabled。
+	if v, ok := data["disabled_until"].(string); ok && strings.TrimSpace(v) == "" {
+		data["disabled_until"] = nil
+	}
+	if _, ok := data["sites"]; !ok {
+		data["sites"] = []any{}
+	}
+	if _, ok := data["history"]; !ok {
+		data["history"] = []any{}
 	}
 	return data
+}
+
+// tamperParseTime 解析防篡改时间字段，兼容旧版空格分隔与 ISO/RFC3339 格式。
+func tamperParseTime(raw string) (time.Time, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return time.Time{}, false
+	}
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02 15:04:05"} {
+		if t, err := time.ParseInLocation(layout, raw, time.Local); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// tamperTemporarilyDisabled 判断是否处于「临时停用且尚未到期」状态。
+func tamperTemporarilyDisabled(data map[string]any) bool {
+	raw := str(data["disabled_until"])
+	if raw == "" {
+		return false
+	}
+	t, ok := tamperParseTime(raw)
+	return ok && t.After(time.Now())
+}
+
+// tamperStatusPayload 汇总防篡改全局状态（REST / WS 共用，字段与旧版 Python 对齐）。
+func tamperStatusPayload(data map[string]any) map[string]any {
+	sites := tamperSites(data)
+	enabledSites := 0
+	for _, s := range sites {
+		if boolOf(s["enabled"]) {
+			enabledSites++
+		}
+	}
+	history := []map[string]any{}
+	if arr, ok := data["history"].([]any); ok {
+		for _, item := range arr {
+			if m, ok := item.(map[string]any); ok {
+				history = append(history, m)
+			}
+		}
+	}
+	var last any
+	if len(history) > 0 {
+		last = history[len(history)-1]
+	}
+	var disabledUntil any
+	if raw := str(data["disabled_until"]); raw != "" {
+		disabledUntil = raw
+	}
+	return map[string]any{
+		"enabled": boolOf(data["enabled"]), "disabled_until": disabledUntil,
+		"temporarily_disabled": tamperTemporarilyDisabled(data),
+		"site_count":           len(sites), "enabled_site_count": enabledSites,
+		"last_event": last, "sites": summaries(sites),
+	}
 }
 
 func tamperSites(data map[string]any) []map[string]any {
@@ -437,7 +504,7 @@ func tamperBackupSite(site map[string]any) int {
 		count++
 	}
 	site["hashes"] = hashes
-	site["last_backup_at"] = time.Now().Format("2006-01-02T15:04:05")
+	site["last_backup_at"] = time.Now().Format(time.RFC3339)
 	return count
 }
 
@@ -479,33 +546,7 @@ func registerTamperRoutes(a *App) {
 	read := protected()
 	write := perm("tamper")
 	a.Get("/api/tamper/status", read, func(w http.ResponseWriter, r *http.Request) error {
-		data := loadTamper()
-		sites := tamperSites(data)
-		enabledSites := 0
-		for _, s := range sites {
-			if boolOf(s["enabled"]) {
-				enabledSites++
-			}
-		}
-		history := []map[string]any{}
-		if arr, ok := data["history"].([]any); ok {
-			for _, item := range arr {
-				if m, ok := item.(map[string]any); ok {
-					history = append(history, m)
-				}
-			}
-		}
-		var last any
-		if len(history) > 0 {
-			last = history[len(history)-1]
-		}
-		disabledUntil := data["disabled_until"]
-		return WriteJSON(w, 200, map[string]any{
-			"enabled": boolOf(data["enabled"]), "disabled_until": disabledUntil,
-			"temporarily_disabled": disabledUntil != nil,
-			"site_count":           len(sites), "enabled_site_count": enabledSites,
-			"last_event": last, "sites": summaries(sites),
-		})
+		return WriteJSON(w, 200, tamperStatusPayload(loadTamper()))
 	})
 	a.Get("/api/tamper/sites", read, func(w http.ResponseWriter, r *http.Request) error {
 		data := loadTamper()
@@ -542,19 +583,22 @@ func registerTamperRoutes(a *App) {
 		if err := DecodeJSON(r, &req); err != nil {
 			return err
 		}
-		if req.SiteID == "" || req.Root == "" {
+		if strings.TrimSpace(req.SiteID) == "" || strings.TrimSpace(req.Root) == "" {
 			return NewHTTPError(400, "site_id 与 root 必填")
 		}
+		tamperMu.Lock()
 		data := loadTamper()
 		sites := tamperSites(data)
 		for _, s := range sites {
 			if str(s["site_id"]) == req.SiteID {
+				tamperMu.Unlock()
 				return NewHTTPError(400, "该站点已配置防篡改")
 			}
 		}
 		protected := req.ProtectedFiles
 		if len(protected) == 0 {
-			protected = discoverProtectedFiles(req.Root, req.IgnorePatterns)
+			ignores := append(append([]string{}, defaultIgnorePatterns...), req.IgnorePatterns...)
+			protected = discoverProtectedFiles(req.Root, ignores)
 		}
 		site := map[string]any{
 			"site_id": req.SiteID, "site_name": defaultString(req.SiteName, req.SiteID),
@@ -573,7 +617,6 @@ func registerTamperRoutes(a *App) {
 				return req.ScanIntervalSeconds
 			}(),
 		}
-		tamperMu.Lock()
 		tamperBackupSite(site)
 		sites = append(sites, site)
 		data["sites"] = sites
@@ -660,7 +703,6 @@ func registerTamperRoutes(a *App) {
 	a.Post("/api/tamper/sites/{site_id}/scan-now", write, func(w http.ResponseWriter, r *http.Request) error {
 		id := PathParam(r, "site_id")
 		tamperMu.Lock()
-		defer tamperMu.Unlock()
 		data := loadTamper()
 		sites := tamperSites(data)
 		var site map[string]any
@@ -670,12 +712,14 @@ func registerTamperRoutes(a *App) {
 			}
 		}
 		if site == nil {
+			tamperMu.Unlock()
 			return NewHTTPError(404, "未找到该站点的防篡改配置")
 		}
 		events := tamperScan(site)
-		site["last_scan_at"] = time.Now().Format("2006-01-02T15:04:05")
+		nowStr := time.Now().Format(time.RFC3339)
+		site["last_scan_at"] = nowStr
 		if len(events) > 0 {
-			site["last_tamper_at"] = site["last_scan_at"]
+			site["last_tamper_at"] = nowStr
 		}
 		history := []map[string]any{}
 		if arr, ok := data["history"].([]any); ok {
@@ -692,6 +736,10 @@ func registerTamperRoutes(a *App) {
 		data["history"] = history
 		data["sites"] = sites
 		_ = WriteJSONFile(DataPath("tamper.json"), data)
+		tamperMu.Unlock()
+		for _, ev := range events {
+			tamperBroadcast(map[string]any{"type": "tamper_alert", "data": ev})
+		}
 		return WriteJSON(w, 200, map[string]any{"ok": true, "tampered_count": len(events), "events": events})
 	})
 	a.Post("/api/tamper/sites/{site_id}/restore", write, func(w http.ResponseWriter, r *http.Request) error {
@@ -702,6 +750,10 @@ func registerTamperRoutes(a *App) {
 		if err := DecodeJSON(r, &req); err != nil {
 			return err
 		}
+		rel := strings.TrimLeft(strings.ReplaceAll(strings.TrimSpace(req.File), "\\", "/"), "/")
+		if rel == "" || !filepath.IsLocal(filepath.FromSlash(rel)) {
+			return NewHTTPError(400, "非法文件路径")
+		}
 		tamperMu.Lock()
 		defer tamperMu.Unlock()
 		data := loadTamper()
@@ -709,39 +761,78 @@ func registerTamperRoutes(a *App) {
 			if str(site["site_id"]) != id {
 				continue
 			}
-			src := filepath.Join(tamperSiteBackupDir(id), filepath.FromSlash(strings.TrimLeft(req.File, "/")))
-			dst, ok := siteResolveFile(str(site["root"]), req.File)
-			if !ok || !Exists(src) {
+			backupRoot := filepath.Clean(tamperSiteBackupDir(id))
+			src := filepath.Join(backupRoot, filepath.FromSlash(rel))
+			if !withinBase(backupRoot, filepath.Clean(src)) || !Exists(src) || IsDir(src) {
+				return NewHTTPError(404, "备份文件不存在")
+			}
+			dst, ok := siteResolveFile(str(site["root"]), rel)
+			if !ok {
 				return NewHTTPError(404, "备份文件不存在")
 			}
 			if err := CopyFile(src, dst); err != nil {
 				return NewHTTPError(500, "恢复失败: "+err.Error())
 			}
-			return WriteJSON(w, 200, map[string]any{"ok": true, "file": req.File})
+			if hashes, ok := site["hashes"].(map[string]any); ok {
+				hashes[rel] = fileSHA256(dst)
+				site["hashes"] = hashes
+				_ = WriteJSONFile(DataPath("tamper.json"), data)
+			}
+			return WriteJSON(w, 200, map[string]any{"ok": true, "file": rel})
 		}
 		return NewHTTPError(404, "未找到该站点的防篡改配置")
 	})
 	a.Post("/api/tamper/disable", write, func(w http.ResponseWriter, r *http.Request) error {
 		var req struct {
-			Minutes int `json:"minutes"`
+			Minutes *int   `json:"minutes"`
+			Mode    string `json:"mode"`
 		}
 		_ = DecodeJSON(r, &req)
-		data := loadTamper()
-		until := ""
-		if req.Minutes > 0 {
-			until = time.Now().Add(time.Duration(req.Minutes) * time.Minute).Format("2006-01-02T15:04:05")
+		mode := strings.TrimSpace(strings.ToLower(req.Mode))
+		if mode == "" {
+			mode = "temporary"
 		}
-		data["enabled"] = false
-		data["disabled_until"] = until
-		_ = WriteJSONFile(DataPath("tamper.json"), data)
-		return WriteJSON(w, 200, map[string]any{"ok": true, "disabled_until": until})
+		if mode != "temporary" && mode != "manual" {
+			return NewHTTPError(400, "mode 仅支持 temporary/manual")
+		}
+		tamperMu.Lock()
+		data := loadTamper()
+		if mode == "manual" {
+			data["enabled"] = false
+			data["disabled_until"] = nil
+		} else {
+			minutes := 10
+			if req.Minutes != nil && *req.Minutes > 0 {
+				minutes = *req.Minutes
+			}
+			if minutes > 1440 {
+				minutes = 1440
+			}
+			data["enabled"] = true
+			data["disabled_until"] = time.Now().Add(time.Duration(minutes) * time.Minute).Format(time.RFC3339)
+		}
+		err := WriteJSONFile(DataPath("tamper.json"), data)
+		tamperMu.Unlock()
+		if err != nil {
+			return err
+		}
+		payload := tamperStatusPayload(loadTamper())
+		tamperBroadcast(map[string]any{"type": "status", "data": payload})
+		return WriteJSON(w, 200, payload)
 	})
 	a.Post("/api/tamper/enable", write, func(w http.ResponseWriter, r *http.Request) error {
+		tamperMu.Lock()
 		data := loadTamper()
 		data["enabled"] = true
 		data["disabled_until"] = nil
-		_ = WriteJSONFile(DataPath("tamper.json"), data)
-		return WriteJSON(w, 200, map[string]any{"ok": true})
+		err := WriteJSONFile(DataPath("tamper.json"), data)
+		tamperMu.Unlock()
+		if err != nil {
+			return err
+		}
+		payload := tamperStatusPayload(loadTamper())
+		tamperBroadcast(map[string]any{"type": "status", "data": payload})
+		return WriteJSON(w, 200, payload)
 	})
 	a.Get("/api/tamper/history", read, func(w http.ResponseWriter, r *http.Request) error {
 		history := []any{}
@@ -761,96 +852,198 @@ func summaries(sites []map[string]any) []map[string]any {
 	return out
 }
 
+// tamperClients 是在线防篡改告警 WS 订阅者集合（与旧版 Python 一致，支持多端同时弹窗）。
+var (
+	tamperClientsMu sync.Mutex
+	tamperClients   = map[*wsConn]struct{}{}
+)
+
+func tamperBroadcast(payload map[string]any) {
+	raw := mustJSON(payload)
+	tamperClientsMu.Lock()
+	clients := make([]*wsConn, 0, len(tamperClients))
+	for c := range tamperClients {
+		clients = append(clients, c)
+	}
+	tamperClientsMu.Unlock()
+	for _, c := range clients {
+		if err := c.WriteText(raw); err != nil {
+			tamperClientsMu.Lock()
+			delete(tamperClients, c)
+			tamperClientsMu.Unlock()
+		}
+	}
+}
+
+// tamperMonitorOnce 执行一轮后台巡检：处理临时停用到期恢复、到期扫描（含自动恢复）、
+// 到期备份，并返回新产生的篡改事件与状态是否变化。
+func tamperMonitorOnce() ([]map[string]any, bool) {
+	tamperMu.Lock()
+	defer tamperMu.Unlock()
+	data := loadTamper()
+	if !boolOf(data["enabled"]) {
+		return nil, false
+	}
+	statusChanged := false
+	if raw := str(data["disabled_until"]); raw != "" {
+		if t, ok := tamperParseTime(raw); ok && t.After(time.Now()) {
+			return nil, false
+		}
+		// 临时停用到期：清除截止时间并恢复巡检。
+		data["disabled_until"] = nil
+		statusChanged = true
+	}
+	now := time.Now()
+	dirty := statusChanged
+	events := []map[string]any{}
+	sites := tamperSites(data)
+	for _, site := range sites {
+		if !boolOf(site["enabled"]) {
+			continue
+		}
+		interval := intOf(site["scan_interval_seconds"])
+		if interval <= 0 {
+			interval = defaultScanInterval
+		}
+		lastScan, ok := tamperParseTime(str(site["last_scan_at"]))
+		if !ok || now.Sub(lastScan) >= time.Duration(interval)*time.Second {
+			evs := tamperScan(site)
+			site["last_scan_at"] = now.Format(time.RFC3339)
+			dirty = true
+			if len(evs) > 0 {
+				site["last_tamper_at"] = site["last_scan_at"]
+				events = append(events, evs...)
+			}
+		}
+		bInterval := intOf(site["backup_interval_minutes"])
+		if bInterval <= 0 {
+			bInterval = defaultBackupInterval
+		}
+		lastBackup, ok := tamperParseTime(str(site["last_backup_at"]))
+		if !ok || now.Sub(lastBackup) >= time.Duration(bInterval)*time.Minute {
+			tamperBackupSite(site)
+			dirty = true
+		}
+	}
+	if len(events) > 0 {
+		history := []map[string]any{}
+		if arr, ok := data["history"].([]any); ok {
+			for _, item := range arr {
+				if m, ok := item.(map[string]any); ok {
+					history = append(history, m)
+				}
+			}
+		}
+		history = append(history, events...)
+		if len(history) > 200 {
+			history = history[len(history)-200:]
+		}
+		data["history"] = history
+		dirty = true
+	}
+	if dirty {
+		data["sites"] = sites
+		_ = WriteJSONFile(DataPath("tamper.json"), data)
+	}
+	return events, statusChanged
+}
+
 // StartTamperMonitor 启动网页防篡改后台巡检（按站点 scan_interval 周期校验哈希）。
 func StartTamperMonitor() {
 	go func() {
 		for {
 			func() {
 				defer func() { _ = recover() }()
-				tamperMu.Lock()
-				data := loadTamper()
-				if !boolOf(data["enabled"]) {
-					tamperMu.Unlock()
-					return
+				events, statusChanged := tamperMonitorOnce()
+				if statusChanged {
+					tamperBroadcast(map[string]any{"type": "status", "data": tamperStatusPayload(loadTamper())})
 				}
-				sites := tamperSites(data)
-				newEvents := []map[string]any{}
-				for _, site := range sites {
-					if !boolOf(site["enabled"]) {
-						continue
-					}
-					interval := intOf(site["scan_interval_seconds"])
-					if interval <= 0 {
-						interval = defaultScanInterval
-					}
-					last := str(site["last_scan_at"])
-					if last != "" {
-						if t, err := time.Parse("2006-01-02 15:04:05", last); err == nil &&
-							time.Since(t) < time.Duration(interval)*time.Second {
-							continue
-						}
-					}
-					events := tamperScan(site)
-					site["last_scan_at"] = time.Now().Format("2006-01-02 15:04:05")
-					if len(events) > 0 {
-						site["last_tamper_at"] = site["last_scan_at"]
-						newEvents = append(newEvents, events...)
-					}
+				for _, ev := range events {
+					tamperBroadcast(map[string]any{"type": "tamper_alert", "data": ev})
 				}
-				if len(newEvents) > 0 {
-					history := []map[string]any{}
-					if arr, ok := data["history"].([]any); ok {
-						for _, item := range arr {
-							if m, ok := item.(map[string]any); ok {
-								history = append(history, m)
-							}
-						}
-					}
-					history = append(history, newEvents...)
-					if len(history) > 200 {
-						history = history[len(history)-200:]
-					}
-					data["history"] = history
-					data["sites"] = sites
-					_ = WriteJSONFile(DataPath("tamper.json"), data)
-					tamperMu.Unlock()
-					if PushAllFunc != nil {
-						PushAllFunc("【Graw 防篡改告警】检测到 " + itoa(len(newEvents)) + " 个文件被修改/删除，请登录面板查看详情。")
-					}
-					return
-				}
-				tamperMu.Unlock()
 			}()
 			time.Sleep(30 * time.Second)
 		}
 	}()
 }
 
+// tamperIgnored 判断相对路径是否命中忽略规则（默认规则 + 站点自定义规则）。
+func tamperIgnored(patterns []string, rel string) bool {
+	rel = strings.Trim(filepath.ToSlash(strings.TrimSpace(rel)), "/")
+	for _, p := range patterns {
+		p = strings.Trim(strings.TrimSpace(p), "/")
+		if p == "" {
+			continue
+		}
+		if ok, _ := filepath.Match(p, filepath.Base(rel)); ok {
+			return true
+		}
+		if ok, _ := filepath.Match(p, rel); ok {
+			return true
+		}
+		if strings.HasPrefix(rel, p+"/") || strings.Contains(rel, "/"+p+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// tamperRestoreFile 从站点备份目录恢复单个文件；成功返回 true。
+func tamperRestoreFile(site map[string]any, rel string) bool {
+	rel = strings.TrimLeft(strings.ReplaceAll(strings.TrimSpace(rel), "\\", "/"), "/")
+	if rel == "" || !filepath.IsLocal(filepath.FromSlash(rel)) {
+		return false
+	}
+	src := filepath.Join(tamperSiteBackupDir(str(site["site_id"])), filepath.FromSlash(rel))
+	if !Exists(src) || IsDir(src) {
+		return false
+	}
+	dst, ok := siteResolveFile(str(site["root"]), rel)
+	if !ok {
+		return false
+	}
+	return CopyFile(src, dst) == nil
+}
+
+// tamperScan 扫描站点受保护文件：与基线哈希不一致/缺失时自动从备份恢复并生成事件。
 func tamperScan(site map[string]any) []map[string]any {
 	events := []map[string]any{}
 	hashes := mapOf(site["hashes"])
 	root := str(site["root"])
 	siteID := str(site["site_id"])
+	siteName := defaultString(str(site["site_name"]), siteID)
+	ignores := append(append([]string{}, defaultIgnorePatterns...), toStringSlice(site["ignore_patterns"])...)
 	for _, rel := range toStringSlice(site["protected_files"]) {
+		if tamperIgnored(ignores, rel) {
+			continue
+		}
 		real, ok := siteResolveFile(root, rel)
 		if !ok {
 			continue
 		}
 		expect := str(hashes[rel])
-		if !Exists(real) {
-			events = append(events, map[string]any{
-				"type": "deleted", "site_id": siteID, "file": rel,
-				"time": time.Now().Format("2006-01-02 15:04:05"),
-			})
+		if expect == "" {
+			// 基线缺失（快照之后新增的受保护文件）：等待下次备份纳入。
 			continue
 		}
-		actual := fileSHA256(real)
-		if expect != "" && expect != actual {
-			events = append(events, map[string]any{
-				"type": "modified", "site_id": siteID, "file": rel,
-				"time": time.Now().Format("2006-01-02 15:04:05"),
-			})
+		reason := ""
+		if !Exists(real) {
+			reason = "missing"
+		} else if fileSHA256(real) != expect {
+			reason = "hash_mismatch"
+		} else {
+			continue
 		}
+		restored := tamperRestoreFile(site, rel)
+		action := "failed"
+		if restored {
+			action = "restored"
+		}
+		events = append(events, map[string]any{
+			"id": randomHex(12), "time": time.Now().Format(time.RFC3339),
+			"site_id": siteID, "site_name": siteName, "root": root,
+			"file": rel, "action": action, "reason": reason, "restored": restored,
+		})
 	}
 	return events
 }
@@ -858,7 +1051,11 @@ func tamperScan(site map[string]any) []map[string]any {
 func tamperWS(w http.ResponseWriter, r *http.Request) {
 	u := AuthenticateWS(r)
 	// 与 HTTP 路由一致：默认密码账号必须先改密；否则可绕过强制改密订阅告警。
-	if u == nil || NeedsPasswordChange(u) || !HasPerm(u, "tamper") {
+	if u == nil {
+		WriteJSON(w, 401, map[string]any{"detail": "未认证"})
+		return
+	}
+	if NeedsPasswordChange(u) || !HasPerm(u, "tamper") {
 		WriteJSON(w, 403, map[string]any{"detail": "无权限"})
 		return
 	}
@@ -872,9 +1069,16 @@ func tamperWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.Close()
-	// 读循环必须放到独立协程：原实现把阻塞的 ReadMessage 放在 select 之后，
-	// ticker.C 在客户端不发消息时永远不会被选中，既推不出告警状态，也无法
-	// 复检会话。这里用 done 通知主循环退出。
+	tamperClientsMu.Lock()
+	tamperClients[conn] = struct{}{}
+	tamperClientsMu.Unlock()
+	defer func() {
+		tamperClientsMu.Lock()
+		delete(tamperClients, conn)
+		tamperClientsMu.Unlock()
+	}()
+	// 连入即回放当前状态，前端可据此恢复开关/临时停用 UI。
+	_ = conn.WriteText(mustJSON(map[string]any{"type": "status", "data": tamperStatusPayload(loadTamper())}))
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -884,26 +1088,17 @@ func tamperWS(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}()
-	ticker := time.NewTicker(10 * time.Second)
+	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-done:
 			return
 		case <-ticker.C:
-			// 周期性复检会话：改密 / 踢出后主动断开长连接。
-			if !WSStillValid(token) {
+			if token != "" && !WSStillValid(token) {
 				return
 			}
-			data := loadTamper()
-			if err := conn.WriteText(mustJSON(map[string]any{
-				"type": "tamper", "data": map[string]any{
-					"enabled": boolOf(data["enabled"]),
-					"sites":   len(tamperSites(data)),
-				},
-			})); err != nil {
-				return
-			}
+			_ = conn.WriteText(mustJSON(map[string]any{"type": "status", "data": tamperStatusPayload(loadTamper())}))
 		}
 	}
 }
