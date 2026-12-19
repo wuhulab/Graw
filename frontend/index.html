@@ -118,16 +118,8 @@
     <div id="app"></div>
     <!-- 入口模块：Vite 以 ES Module 方式加载并启动 Vue 应用 -->
     <script type="module" src="/src/main.js"></script>
-    <!-- PWA 离线壳：仅 https / localhost 可注册；失败静默降级 -->
-    <script>
-      ;(function () {
-        if (!('serviceWorker' in navigator)) return
-        var okHost = location.protocol === 'https:' || ['localhost', '127.0.0.1'].indexOf(location.hostname) >= 0
-        if (!okHost) return
-        window.addEventListener('load', function () {
-          navigator.serviceWorker.register('/sw.js').catch(function () {})
-        })
-      })()
-    </script>
+    <!-- PWA 离线壳（Service Worker）改为在 src/main.js 中仅生产环境注册：
+         开发态注册会把 Vite 的 /src 模块也缓存起来，HMR 读到旧模块后会出现
+         窗口样式丢失、重复 Vue 运行时等问题。 -->
   </body>
 </html>

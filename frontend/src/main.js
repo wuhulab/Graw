@@ -86,6 +86,35 @@ function installErrorCapture(app) {
 }
 
 /**
+ * 注册 / 清理 Service Worker（PWA 离线壳）。
+ *
+ * 背景：sw.js 会缓存静态资源。此前 index.html 在开发态也注册了 SW，导致 Vite
+ * 提供的 /src/*.vue 等模块被缓存，HMR 更新后新旧模块/样式混杂（表现为部分窗口
+ * 的 scoped 样式丢失、Vue 运行时重复加载报 currentRenderingInstance 为空）。
+ *
+ * 约定：
+ *   - 仅生产构建（import.meta.env.PROD）且 https / localhost 下注册；
+ *   - 开发态主动注销残留 SW 并清空缓存，修复已被污染的本地浏览器。
+ */
+function setupServiceWorker() {
+  if (!('serviceWorker' in navigator)) return
+  if (!import.meta.env.PROD) {
+    navigator.serviceWorker.getRegistrations()
+      .then((regs) => regs.forEach((reg) => reg.unregister()))
+      .catch(() => {})
+    if (typeof caches !== 'undefined') {
+      caches.keys().then((keys) => keys.forEach((key) => caches.delete(key))).catch(() => {})
+    }
+    return
+  }
+  const okHost = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname)
+  if (!okHost) return
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {})
+  })
+}
+
+/**
  * 启动流程。
  *
  * 先确保「当前界面语言」的文案已就绪，再挂载应用：
@@ -104,6 +133,7 @@ async function bootstrap() {
     app.use(i18n).mount('#app')
     startConnectivityWatch()                 // 挂载后启动断连探测（后端不可达超过 2 分钟时提醒）
     removeBootSplash()
+    setupServiceWorker()                     // 生产注册 PWA 离线壳；开发态清理残留 SW 缓存
   } catch (e) {
     // 挂载失败（例如上游 chunk 加载异常）：保留启动动画而不是白屏，
     // 并把错误打到控制台，便于现场排查；用户刷新即可重试。
