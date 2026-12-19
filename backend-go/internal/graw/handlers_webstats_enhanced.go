@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -30,6 +31,61 @@ type webAccessEntry struct {
 	Bytes   int64  `json:"bytes"`
 	Referer string `json:"referer"`
 	UA      string `json:"ua"`
+	// Host 来自 vhost combined 日志首字段（host:port），仅用于域名过滤，不回传前端。
+	Host string `json:"-"`
+}
+
+// hostFirstRe 匹配 vhost combined 日志开头的 "host:port " 前缀。
+var hostFirstRe = regexp.MustCompile(`^([A-Za-z0-9_.-]+\.[A-Za-z]{2,63}):\d+\s+`)
+
+// parseAccessLine 解析单行 combined / vhost combined 日志。
+func parseAccessLine(line string) (webAccessEntry, bool) {
+	line = strings.TrimSpace(line)
+	host := ""
+	if m := hostFirstRe.FindStringSubmatch(line); m != nil {
+		host = m[1]
+		line = strings.TrimSpace(line[len(m[0]):])
+	}
+	m := combinedLogRe.FindStringSubmatch(line)
+	if m == nil {
+		return webAccessEntry{}, false
+	}
+	request := m[4]
+	parts := strings.Split(request, " ")
+	method, reqPath := "", request
+	if len(parts) >= 2 {
+		method, reqPath = parts[0], parts[1]
+	}
+	return webAccessEntry{
+		Time: m[3], IP: m[1], Method: method, Path: reqPath,
+		Status: intOf(m[5]), Bytes: int64Of(m[6]), Referer: m[7], UA: m[8], Host: host,
+	}, true
+}
+
+// webDomainMatches 判断日志 host 是否匹配目标域名（支持 *.example.com 通配）。
+func webDomainMatches(host, domain string) bool {
+	domain = strings.ToLower(strings.TrimSpace(domain))
+	if domain == "" {
+		return true
+	}
+	host = strings.ToLower(strings.TrimSpace(host))
+	if host == "" {
+		return false
+	}
+	domain = strings.TrimLeft(domain, "*.")
+	return host == domain || strings.HasSuffix(host, "."+domain)
+}
+
+// sanitizeWebDomain 将域名规整为可安全拼进路径的片段（仅字母/数字/./-）。
+func sanitizeWebDomain(domain string) string {
+	domain = strings.ToLower(strings.TrimSpace(domain))
+	var b strings.Builder
+	for _, r := range domain {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '-' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 func webstatsLogPath(path string) (string, string, error) {
@@ -80,20 +136,9 @@ func readTailText(real string, maxBytes int64) string {
 func parseAccessEntries(text string, limit int) []webAccessEntry {
 	out := []webAccessEntry{}
 	for _, line := range strings.Split(text, "\n") {
-		m := combinedLogRe.FindStringSubmatch(strings.TrimSpace(line))
-		if m == nil {
-			continue
+		if entry, ok := parseAccessLine(line); ok {
+			out = append(out, entry)
 		}
-		request := m[4]
-		parts := strings.Split(request, " ")
-		method, reqPath := "", request
-		if len(parts) >= 2 {
-			method, reqPath = parts[0], parts[1]
-		}
-		out = append(out, webAccessEntry{
-			Time: m[3], IP: m[1], Method: method, Path: reqPath,
-			Status: intOf(m[5]), Bytes: int64Of(m[6]), Referer: m[7], UA: m[8],
-		})
 	}
 	if limit > 0 && len(out) > limit {
 		out = out[len(out)-limit:]

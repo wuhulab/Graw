@@ -24,8 +24,11 @@ import (
 // MongoDB 通过 mongosh/mongo CLI 执行（避免引入庞大驱动依赖）。
 
 var (
-	sqlLeadRe   = regexp.MustCompile(`(?i)^\s*(select|with|show|desc|describe|explain|pragma|use|insert|update|delete|replace)\b`)
-	sqlDangerRe = regexp.MustCompile(`(?i)\b(into\s+outfile|into\s+dumpfile|load_file|load_extension|lo_import|lo_export|sys_exec|sys_eval|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_write_file|prepare|execute|attach|import)\b`)
+	sqlLeadRe = regexp.MustCompile(`(?i)^\s*(select|with|show|desc|describe|explain|pragma|use|insert|update|delete|replace)\b`)
+	// 安全 DDL：仅放行表/索引/视图级建删改（SQLite 查询页建表依赖此白名单），
+	// CREATE/DROP DATABASE、GRANT/REVOKE 等仍一律拒绝。
+	sqlDDLRe    = regexp.MustCompile(`(?i)^\s*(?:create\s+(?:temporary\s+|unique\s+)?(?:table|index|view)\b|alter\s+table\b|drop\s+(?:table|index|view)\b|truncate\s+(?:table\s+)?|rename\s+table\b)`)
+	sqlDangerRe = regexp.MustCompile(`(?i)\b(into\s+outfile|into\s+dumpfile|into\s+file|load_file|load_extension|load\s+data|lo_import|lo_export|sys_exec|sys_eval|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_ls_waldir|pg_logdir_ls|pg_stat_file|pg_write_file|prepare|execute|attach|import)\b`)
 	sqlCopyRe   = regexp.MustCompile(`(?i)\bcopy\b.*\b(from|to)\b`)
 	dbNameRe    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )
@@ -186,11 +189,84 @@ func openSQL(conn map[string]any, withDB bool) (*sql.DB, error) {
 	return nil, NewHTTPError(400, "Unsupported db_type")
 }
 
+// normalizeSQL 清洗 SQL 注释并把单引号字符串字面量内容置空（保留引号外壳）。
+// 与 Python 旧版 _normalize_sql 对齐：避免字符串里的分号/关键词被误判为
+// 多语句或危险原语，同时保留双引号/反引号标识符内容，防止
+// SELECT "pg_read_file"('/etc/passwd') 这类用标识符引用绕过检测。
+func normalizeSQL(sql string) string {
+	var out strings.Builder
+	n := len(sql)
+	quote := byte(0)
+	for i := 0; i < n; {
+		ch := sql[i]
+		if quote != 0 {
+			if ch == quote && i+1 < n && sql[i+1] == quote {
+				if quote == '\'' {
+					out.WriteByte(quote)
+				} else {
+					out.WriteByte(ch)
+				}
+				i += 2
+				continue
+			}
+			if ch == quote {
+				out.WriteByte(quote)
+				quote = 0
+				i++
+				continue
+			}
+			if quote == '\'' {
+				// 字符串字面量内容置空，只保留引号占位，避免分号/关键词误判。
+				out.WriteByte(quote)
+			} else {
+				out.WriteByte(ch)
+			}
+			i++
+			continue
+		}
+		if ch == '\'' || ch == '"' || ch == '`' {
+			quote = ch
+			out.WriteByte(ch)
+			i++
+			continue
+		}
+		if ch == '-' && i+1 < n && sql[i+1] == '-' {
+			for i < n && sql[i] != '\r' && sql[i] != '\n' {
+				i++
+			}
+			continue
+		}
+		if ch == '/' && i+1 < n && sql[i+1] == '*' {
+			end := strings.Index(sql[i+2:], "*/")
+			var inner string
+			if end == -1 {
+				inner = sql[i+2:]
+				i = n
+			} else {
+				inner = sql[i+2 : i+2+end]
+				i = i + 2 + end + 2
+			}
+			if strings.HasPrefix(inner, "!") || strings.HasPrefix(strings.ToUpper(inner), "M!") {
+				body := inner[1:]
+				j := 0
+				for j < len(body) && j < 6 && body[j] >= '0' && body[j] <= '9' {
+					j++
+				}
+				out.WriteString(body[j:])
+			}
+			continue
+		}
+		out.WriteByte(ch)
+		i++
+	}
+	return out.String()
+}
+
 func rejectDangerousSQL(raw string) bool {
-	if strings.Contains(raw, "/*!") || strings.Contains(raw, "/*M!") {
+	if strings.Contains(raw, "/*!") || strings.Contains(strings.ToUpper(raw), "/*M!") {
 		return true
 	}
-	cleaned := strings.TrimSpace(raw)
+	cleaned := strings.TrimSpace(normalizeSQL(raw))
 	if cleaned == "" {
 		return true
 	}
@@ -206,9 +282,11 @@ func rejectDangerousSQL(raw string) bool {
 	}
 	m := sqlLeadRe.FindStringSubmatch(cleaned)
 	if m == nil {
-		return true
-	}
-	if strings.EqualFold(m[1], "select") && regexp.MustCompile(`(?i)\binto\b`).MatchString(cleaned) {
+		// 允许受限 DDL（建表/建索引/改表等），其余未命中白名单的语句一律拒绝。
+		if !sqlDDLRe.MatchString(cleaned) {
+			return true
+		}
+	} else if strings.EqualFold(m[1], "select") && regexp.MustCompile(`(?i)\binto\b`).MatchString(cleaned) {
 		return true
 	}
 	if sqlDangerRe.MatchString(cleaned) || sqlCopyRe.MatchString(cleaned) {

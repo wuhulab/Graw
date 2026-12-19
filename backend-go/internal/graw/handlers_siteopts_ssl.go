@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -505,7 +506,10 @@ func writeExternalSiteConfig(site map[string]any) error {
 	if err := writeHostFile(confPath, nginxSiteConfig(site, root)); err != nil {
 		return err
 	}
-	return reloadIfNginxStrict()
+	if err := reloadIfNginxStrict(); err != nil {
+		return NewHTTPError(500, "Web 服务器配置校验失败："+err.Error())
+	}
+	return nil
 }
 
 func registerSiteOptsRoutes(a *App) {
@@ -703,63 +707,155 @@ func registerSiteExtraRoutes(a *App) {
 
 // --- PHP 版本 ---
 
+// 系统 PHP 可执行文件探测目录（宿主机视角，与 Python 旧版保持一致）。
+var (
+	phpBinDirs    = []string{"/usr/bin", "/usr/local/bin"}
+	phpFPMBinDirs = []string{"/usr/sbin", "/usr/local/sbin", "/usr/bin"}
+	phpBinNameRe  = regexp.MustCompile(`^php(\d+(?:\.\d+){0,2})$`)
+	phpFPMNameRe  = regexp.MustCompile(`^php-fpm(\d+(?:\.\d+){0,2})$`)
+	phpVersionOut = regexp.MustCompile(`PHP\s+v?(\d+(?:\.\d+){0,2})`)
+)
+
+// normalizePHPVersion 把版本号归一化为 major.minor（如 8.2.10 -> 8.2），
+// 并再次按白名单校验，避免异常文件名进入 nginx fastcgi_pass 拼接。
+func normalizePHPVersion(v string) string {
+	v = strings.TrimSpace(v)
+	if !phpVersionRe.MatchString(v) {
+		return ""
+	}
+	parts := strings.Split(v, ".")
+	if len(parts) >= 2 {
+		return parts[0] + "." + parts[1]
+	}
+	return v
+}
+
+func phpVersionFromOutput(stdout string) string {
+	m := phpVersionOut.FindStringSubmatch(stdout)
+	if len(m) < 2 {
+		return ""
+	}
+	return normalizePHPVersion(m[1])
+}
+
+// hostExecutable 判断宿主机视角路径是否为可执行普通文件。
+func hostExecutable(viewPath string) bool {
+	if remoteActive() {
+		return HostCmd(5*time.Second, "test", "-x", viewPath).Code == 0
+	}
+	st, err := os.Stat(HostPath(viewPath))
+	return err == nil && !st.IsDir() && st.Mode()&0111 != 0
+}
+
 func detectPHPVersions() []map[string]any {
-	out := []map[string]any{}
-	for _, dir := range []string{"/usr/bin", "/usr/local/bin"} {
-		realDir := HostPath(dir)
-		entries, _ := os.ReadDir(realDir)
+	if windowsTarget() && !remoteActive() {
+		if p, err := exec.LookPath("php"); err == nil {
+			res := HostCmd(8*time.Second, p, "-v")
+			if v := phpVersionFromOutput(res.Stdout); v != "" {
+				return []map[string]any{{"version": v, "sapi": "cli", "path": p, "fpm_sock": ""}}
+			}
+		}
+		return []map[string]any{}
+	}
+	type phpEntry struct{ version, sapi, path string }
+	found := []phpEntry{}
+	seen := map[string]bool{}
+	// 1) 扫描 CLI：php<版本>（版本号从文件名解析）与不带版本号的 php（执行 -v 推断）。
+	for _, dir := range phpBinDirs {
+		entries, err := HostListDir(dir)
+		if err != nil {
+			continue
+		}
 		for _, e := range entries {
-			name := e.Name()
-			if !regexp.MustCompile(`^php[0-9.]*$`).MatchString(name) || e.IsDir() {
+			if e.IsDir {
 				continue
 			}
-			full := filepath.Join(realDir, name)
-			res := HostCmd(5*time.Second, full, "-v")
+			name := e.Name
+			m := phpBinNameRe.FindStringSubmatch(name)
+			if m == nil && name != "php" {
+				continue
+			}
+			hostPath := dir + "/" + name
+			if !hostExecutable(hostPath) {
+				continue
+			}
 			ver := ""
-			if res.Code == 0 {
-				f := strings.Fields(res.Stdout)
-				if len(f) > 1 {
-					ver = f[1]
+			if m != nil {
+				ver = normalizePHPVersion(m[1])
+			} else {
+				// 版本号从 -v 输出解析；容器部署下必须传宿主机视角路径给 HostCmd（chroot 后可见）。
+				if res := HostCmd(5*time.Second, hostPath, "-v"); res.Code == 0 {
+					ver = phpVersionFromOutput(res.Stdout)
 				}
 			}
-			if ver == "" {
+			if ver == "" || seen[ver] {
 				continue
 			}
-			short := strings.Split(ver, ".")
-			if len(short) >= 2 {
-				ver = short[0] + "." + short[1]
-			}
-			fpm := ""
-			for _, sdir := range []string{"/usr/sbin", "/usr/local/sbin", "/usr/bin"} {
-				for _, cand := range []string{"php-fpm" + ver, "php-fpm"} {
-					p := filepath.Join(HostPath(sdir), cand)
-					if Exists(p) {
-						fpm = p
-						break
-					}
-				}
-				if fpm != "" {
-					break
-				}
-			}
-			out = append(out, map[string]any{
-				"version": ver, "binary": full, "fpm": fpm,
-				"socket": "/run/php/php" + ver + "-fpm.sock",
-			})
+			seen[ver] = true
+			found = append(found, phpEntry{ver, "cli", hostPath})
 		}
 	}
+	// 2) 扫描 php-fpm：只有 fpm 没有 cli 的版本同样要展示出来。
+	for _, dir := range phpFPMBinDirs {
+		entries, err := HostListDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if e.IsDir {
+				continue
+			}
+			name := e.Name
+			m := phpFPMNameRe.FindStringSubmatch(name)
+			if m == nil && name != "php-fpm" {
+				continue
+			}
+			hostPath := dir + "/" + name
+			if !hostExecutable(hostPath) {
+				continue
+			}
+			ver := ""
+			if m != nil {
+				ver = normalizePHPVersion(m[1])
+			} else {
+				if res := HostCmd(5*time.Second, hostPath, "-v"); res.Code == 0 {
+					ver = phpVersionFromOutput(res.Stdout)
+				}
+			}
+			if ver == "" || seen[ver] {
+				continue
+			}
+			seen[ver] = true
+			found = append(found, phpEntry{ver, "fpm", hostPath})
+		}
+	}
+	out := make([]map[string]any, 0, len(found))
+	for _, f := range found {
+		out = append(out, map[string]any{
+			"version": f.version, "sapi": f.sapi, "path": f.path,
+			"fpm_sock": "/run/php/php" + f.version + "-fpm.sock",
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return str(out[i]["version"]) < str(out[j]["version"]) })
 	return out
 }
 
 func registerPHPVersionRoutes(a *App) {
 	a.Get("/api/phpversions/list", perm("sites"), func(w http.ResponseWriter, r *http.Request) error {
-		return WriteJSON(w, 200, map[string]any{"versions": detectPHPVersions()})
+		versions := detectPHPVersions()
+		reason := ""
+		if len(versions) == 0 {
+			reason = "未检测到已安装的系统 PHP 版本"
+		}
+		return WriteJSON(w, 200, map[string]any{
+			"available": len(versions) > 0, "php_versions": versions, "reason": reason,
+		})
 	})
 	a.Get("/api/phpversions/status", perm("sites"), func(w http.ResponseWriter, r *http.Request) error {
 		versions := detectPHPVersions()
 		reason := ""
 		if len(versions) == 0 {
-			reason = "未检测到 PHP 可执行文件"
+			reason = "未检测到已安装的系统 PHP 版本"
 		}
 		return WriteJSON(w, 200, map[string]any{
 			"available": len(versions) > 0, "php_versions": versions, "reason": reason,
@@ -769,7 +865,8 @@ func registerPHPVersionRoutes(a *App) {
 		items := []map[string]any{}
 		for _, s := range loadSites() {
 			items = append(items, map[string]any{
-				"id": str(s["id"]), "name": str(s["name"]), "php_version": str(s["php_version"]),
+				"id": str(s["id"]), "name": str(s["name"]), "type": str(s["type"]),
+				"enabled": boolOf(s["enabled"]), "php_version": str(s["php_version"]),
 			})
 		}
 		return WriteJSON(w, 200, map[string]any{"sites": items})
@@ -788,23 +885,32 @@ func registerPHPVersionRoutes(a *App) {
 			return NewHTTPError(400, "PHP 版本格式非法（示例：8.2）")
 		}
 		sites := loadSites()
+		var site map[string]any
 		for _, s := range sites {
 			if str(s["id"]) == id {
-				s["php_version"] = ver
-				if siteBool(s, "enabled") {
-					if err := applySiteConfig(s, true); err != nil {
-						return err
-					}
-					if err := reloadIfNginxStrict(); err != nil {
-						return NewHTTPError(500, "Web 服务器配置校验失败："+err.Error())
-					}
-				}
+				site = s
+				break
+			}
+		}
+		if site == nil {
+			return NewHTTPError(404, "站点不存在")
+		}
+		if st := str(site["type"]); st != siteTypeStatic && st != siteTypeSubsite {
+			return NewHTTPError(400, "仅静态网址 / 子网站类型支持绑定系统 PHP 版本")
+		}
+		site["php_version"] = ver
+		if siteBool(site, "enabled") {
+			if err := applySiteConfig(site, true); err != nil {
+				return err
+			}
+			if err := reloadIfNginxStrict(); err != nil {
+				return NewHTTPError(500, "Web 服务器配置校验失败："+err.Error())
 			}
 		}
 		if err := saveSites(sites); err != nil {
 			return err
 		}
-		return WriteJSON(w, 200, map[string]any{"ok": true})
+		return WriteJSON(w, 200, site)
 	})
 }
 
@@ -851,6 +957,17 @@ func registerWebStatsRoutes(a *App) {
 			days = 7
 		}
 		if path == "" {
+			// 指定域名且存在 1Panel 站点级日志时优先使用它（日志已限定该域名，
+			// 置空 domain 避免再按 host 过滤把无 vhost 字段的行全部排空）。
+			if d := sanitizeWebDomain(domain); d != "" {
+				siteLog := "/opt/1panel/www/sites/" + d + "/log/access.log"
+				if Exists(HostPath(siteLog)) {
+					path = siteLog
+					domain = ""
+				}
+			}
+		}
+		if path == "" {
 			found := discoverAccessLogs()
 			if len(found) == 0 {
 				return NewHTTPError(400, "未在常见路径找到 nginx 访问日志，请手动指定日志路径")
@@ -868,19 +985,25 @@ func registerWebStatsRoutes(a *App) {
 		if forbiddenDataPath(path) {
 			return NewHTTPError(403, "无权访问面板数据目录")
 		}
-		data, err := os.ReadFile(real)
-		if err != nil {
-			return NewHTTPError(400, "读取日志失败")
+		const maxLogBytes = int64(200 * 1024 * 1024)
+		text := readTailText(real, maxLogBytes)
+		truncated := st.Size() > maxLogBytes
+		// 多天统计时合并轮转日志 access.log.1，避免跨天数据只覆盖当天。
+		if days > 1 {
+			rotated := filepath.Join(filepath.Dir(real), "access.log.1")
+			if rst, rerr := os.Stat(rotated); rerr == nil && !rst.IsDir() {
+				text = readTailText(rotated, maxLogBytes) + text
+				if rst.Size() > maxLogBytes {
+					truncated = true
+				}
+			}
 		}
-		if len(data) > 200*1024*1024 {
-			data = data[len(data)-200*1024*1024:]
-		}
-		result := aggregateAccessLog(string(data), days, domain)
+		result := aggregateAccessLog(text, days, domain)
 		result["file"] = path
 		result["days"] = days
 		result["domain"] = domain
-		result["lines"] = strings.Count(string(data), "\n")
-		result["truncated"] = st.Size() > 200*1024*1024
+		result["lines"] = strings.Count(text, "\n")
+		result["truncated"] = truncated
 		return WriteJSON(w, 200, result)
 	})
 }
@@ -906,22 +1029,21 @@ func aggregateAccessLog(text string, days int, domain string) map[string]any {
 	staticRe := regexp.MustCompile(`(?i)\.(css|js|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|map)(\?.*)?$`)
 	botRe := regexp.MustCompile(`(?i)bot|spider|crawl|slurp|scan|curl|wget|python-requests|Go-http|postman`)
 	for _, line := range strings.Split(text, "\n") {
-		m := combinedLogRe.FindStringSubmatch(strings.TrimSpace(line))
-		if m == nil {
+		entry, ok := parseAccessLine(line)
+		if !ok {
 			continue
 		}
-		ip, tstr, request, code, referer, ua := m[1], m[3], m[4], m[5], m[7], m[8]
+		ip, tstr, request, code, referer, ua := entry.IP, entry.Time, entry.Method+" "+entry.Path, itoa(entry.Status), entry.Referer, entry.UA
 		tm := parseNginxTime(tstr)
 		if tm.IsZero() || tm.Before(cut) {
 			continue
 		}
-		reqPath := request
-		if parts := strings.Split(request, " "); len(parts) >= 2 {
-			reqPath = parts[1]
+		if domain != "" && !webDomainMatches(entry.Host, domain) {
+			continue
 		}
-		if domain != "" {
-			hostPart := "/"
-			_ = hostPart
+		reqPath := entry.Path
+		if reqPath == "" {
+			reqPath = request
 		}
 		pv++
 		ipSet[ip] = true

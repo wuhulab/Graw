@@ -2006,8 +2006,12 @@ func gitDeployWebhook(w http.ResponseWriter, r *http.Request, id string) error {
 	if idx := strings.LastIndex(branch, "/"); idx >= 0 && !strings.HasPrefix(ref, "refs/heads/") {
 		branch = branch[idx+1:]
 	}
+	if branch == "" {
+		// 非 push 事件（如 GitHub 创建 Webhook 时的 ping）没有 ref，不能触发部署。
+		return WriteJSON(w, 200, map[string]any{"ok": true, "skipped": true, "reason": "未识别到分支信息（非 push 事件）"})
+	}
 	want := defaultString(str(mapOf(d["source"])["branch"]), "main")
-	if branch != "" && branch != want {
+	if branch != want {
 		return WriteJSON(w, 200, map[string]any{"ok": true, "skipped": true, "reason": "branch 不匹配"})
 	}
 	if ok, _, _ := runGitDeploy(id); !ok {

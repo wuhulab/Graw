@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -610,6 +611,66 @@ func TestClientIPLoopbackProxyUsesForwardedHeaders(t *testing.T) {
 	}
 }
 
+// TestDetectPHPVersionsFields 验证 PHP 探测返回前端约定的字段（sapi/path/fpm_sock）。
+func TestDetectPHPVersionsFields(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("依赖 /bin/sh 脚本模拟 PHP 可执行文件")
+	}
+	dir := t.TempDir()
+	writeExe := func(name, out string) {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte("#!/bin/sh\necho '"+out+"'\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeExe("php8.2", "PHP 8.2.10 (cli) (built: Jan 1 2026)")
+	writeExe("php-fpm8.1", "PHP 8.1.2 (fpm-fcgi) (built: Jan 1 2026)")
+	oldBin, oldFPM := phpBinDirs, phpFPMBinDirs
+	phpBinDirs, phpFPMBinDirs = []string{dir}, []string{dir}
+	defer func() { phpBinDirs, phpFPMBinDirs = oldBin, oldFPM }()
+	got := detectPHPVersions()
+	if len(got) != 2 {
+		t.Fatalf("应探测到 2 个 PHP 版本，实际 %d: %#v", len(got), got)
+	}
+	byVer := map[string]map[string]any{}
+	for _, item := range got {
+		byVer[str(item["version"])] = item
+		for _, k := range []string{"version", "sapi", "path", "fpm_sock"} {
+			if _, ok := item[k]; !ok {
+				t.Errorf("PHP 条目缺少字段 %s: %#v", k, item)
+			}
+		}
+	}
+	if v := byVer["8.2"]; v == nil || str(v["sapi"]) != "cli" || str(v["path"]) != filepath.ToSlash(filepath.Join(dir, "php8.2")) {
+		t.Errorf("cli 条目异常: %#v", byVer["8.2"])
+	}
+	if v := byVer["8.1"]; v == nil || str(v["sapi"]) != "fpm" || str(v["fpm_sock"]) != "/run/php/php8.1-fpm.sock" {
+		t.Errorf("fpm 条目异常: %#v", byVer["8.1"])
+	}
+}
+
+// TestParseListenIPv6AndResolveHostViewPath 验证 IPv6 listen 解析与宿主机视角符号链接解析。
+func TestParseListenIPv6AndResolveHostViewPath(t *testing.T) {
+	if got := parseListen("server { listen [::]:8443 ssl; }"); got != 8443 {
+		t.Errorf("IPv6 listen 解析错误: got %d, want 8443", got)
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows 创建符号链接需要额外权限")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "demo.conf")
+	if err := os.WriteFile(target, []byte("server{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.conf")
+	if err := os.Symlink("demo.conf", link); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolveHostViewPath(link); got != filepath.ToSlash(target) {
+		t.Errorf("resolveHostViewPath = %q, want %q", got, filepath.ToSlash(target))
+	}
+}
+
 // TestRejectDangerousSQL 验证数据库查询过滤器覆盖可执行注释与常见文件读写/扩展加载原语。
 func TestRejectDangerousSQL(t *testing.T) {
 	blocked := []string{
@@ -623,6 +684,9 @@ func TestRejectDangerousSQL(t *testing.T) {
 		"SELECT 1 INTO OUTFILE '/tmp/pwn'",
 		"COPY users FROM PROGRAM 'id'",
 		"ATTACH DATABASE '/tmp/x.db' AS x",
+		`SELECT "pg_read_file"('/etc/passwd')`,
+		"SELECT 1; DROP TABLE users",
+		"CREATE DATABASE evil",
 	}
 	for _, sql := range blocked {
 		if !rejectDangerousSQL(sql) {
@@ -634,6 +698,10 @@ func TestRejectDangerousSQL(t *testing.T) {
 		"WITH x AS (SELECT 1) SELECT * FROM x",
 		"SHOW TABLES",
 		"INSERT INTO t(a) VALUES (1)",
+		"SELECT 'a;b' AS x",
+		"SELECT 'load_file' AS x",
+		"CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)",
+		"DROP TABLE IF EXISTS t",
 	}
 	for _, sql := range allowed {
 		if rejectDangerousSQL(sql) {

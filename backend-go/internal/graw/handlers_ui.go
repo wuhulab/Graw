@@ -332,6 +332,9 @@ func registerUIRoutes(a *App) {
 			SiteName: siteName, Welcome: welcome, Logo: logo, Background: background,
 		}
 		if req.WallpaperPersonal {
+			// 个人壁纸只写入账号覆盖，全局单图 background 同样保持原值，
+			// 否则个人背景会被写进 ui.json 并经 /api/ui/public 泄露给匿名访问者。
+			data.Background = cur.Background
 			data.Backgrounds = cur.Backgrounds
 			data.WallpaperVideo = cur.WallpaperVideo
 			data.BackgroundMode = cur.BackgroundMode

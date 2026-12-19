@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -685,6 +686,36 @@ func siteOnline(port int) bool {
 
 // --- 真实站点发现 ---
 
+// resolveHostViewPath 把宿主机视角路径按符号链接解析为最终目标（仍为宿主机视角）。
+// 容器部署（HOST_ROOT=/host）下 sites-enabled 里的符号链接通常是宿主机绝对路径
+// （如 /etc/nginx/sites-enabled/default -> /etc/nginx/sites-available/default），
+// 直接对容器内路径做 EvalSymlinks 会解析到容器根并失败；这里在宿主机视角上逐级
+// readlink，绝对目标也按宿主机视角重新拼接，从而与 sites-available 的条目正确去重。
+func resolveHostViewPath(view string) string {
+	if remoteActive() {
+		return view
+	}
+	cur := cleanHostView(view)
+	for depth := 0; depth < 32; depth++ {
+		real := HostPath(cur)
+		info, err := os.Lstat(real)
+		if err != nil || info.Mode()&os.ModeSymlink == 0 {
+			return cur
+		}
+		target, err := os.Readlink(real)
+		if err != nil {
+			return cur
+		}
+		target = strings.ReplaceAll(target, "\\", "/")
+		if strings.HasPrefix(target, "/") {
+			cur = cleanHostView(target)
+		} else {
+			cur = cleanHostView(pathpkg.Join(pathpkg.Dir(cur), target))
+		}
+	}
+	return cur
+}
+
 func discoverExternalSites() []map[string]any {
 	// Windows 本机不探测 Linux 的 nginx/openresty 站点目录：
 	// 这些路径在 Windows 上不存在，且 os.Stat 对它们做「否定查找」非常慢
@@ -694,7 +725,9 @@ func discoverExternalSites() []map[string]any {
 		return []map[string]any{}
 	}
 	dirs := []string{webServerBaseDir() + "/sites-available", webServerBaseDir() + "/sites-enabled", "/opt/1panel/www/conf.d"}
-	seen := map[string]bool{}
+	// 记录「真实文件路径 -> out 中的下标」：sites-available 通常先于 sites-enabled 扫描，
+	// 遇到 sites-enabled 里的同一配置时要把对应条目标记为启用，而不是直接跳过。
+	seenIdx := map[string]int{}
 	out := []map[string]any{}
 	index := 0
 	for _, dir := range dirs {
@@ -722,16 +755,24 @@ func discoverExternalSites() []map[string]any {
 				if res := HostCmd(10*time.Second, "readlink", "-f", confPath); res.Code == 0 && strings.TrimSpace(res.Stdout) != "" {
 					resolved = strings.TrimSpace(res.Stdout)
 				}
-			} else if target, err := filepath.EvalSymlinks(HostPath(confPath)); err == nil {
-				resolved = target
+			} else {
+				resolved = resolveHostViewPath(confPath)
 			}
-			if seen[resolved] {
+			enabled := strings.Contains(confPath, "sites-enabled") ||
+				(dir == "/opt/1panel/www/conf.d")
+			if idx, dup := seenIdx[resolved]; dup {
+				if enabled {
+					out[idx]["enabled"] = true
+				}
 				continue
 			}
-			seen[resolved] = true
-			data, readErr := HostReadBytes(confPath)
+			data, readErr := HostReadBytes(resolved)
 			if readErr != nil {
-				continue
+				// 解析结果不可读时回退原始路径（例如符号链接目标暂不存在）。
+				data, readErr = HostReadBytes(confPath)
+				if readErr != nil {
+					continue
+				}
 			}
 			conf := string(data)
 			serverName := parseServerName(conf)
@@ -740,8 +781,6 @@ func discoverExternalSites() []map[string]any {
 			}
 			index++
 			id := extSiteID(serverName, index)
-			enabled := strings.Contains(confPath, "sites-enabled") ||
-				(dir == "/opt/1panel/www/conf.d")
 			source := "nginx"
 			if strings.Contains(dir, "1panel") {
 				source = "1panel"
@@ -753,12 +792,13 @@ func discoverExternalSites() []map[string]any {
 				"reverse_proxy": parseProxyPass(conf), "locations": []any{},
 				"protocol": "tcp", "upstream": "", "subdomain": "", "domain": "",
 				"enabled": enabled, "external": true, "source": source,
-				"conf_path": confPath, "config_file": confPath,
+				"conf_path": resolved, "config_file": resolved,
 				"created_at": "", "maintenance": false,
 			}
 			if siteStr(site, "reverse_proxy") != "" {
 				site["type"] = siteTypeProxy
 			}
+			seenIdx[resolved] = len(out)
 			out = append(out, site)
 		}
 	}
@@ -787,7 +827,7 @@ func parseServerName(conf string) string {
 }
 
 func parseListen(conf string) int {
-	re := regexp.MustCompile(`\blisten\s+(?:[^\s:;]+:)?(\d+)`)
+	re := regexp.MustCompile(`\blisten\s+(?:(?:\[[^\]]+\]|[^\s:;]+):)?(\d+)`)
 	if m := re.FindStringSubmatch(conf); len(m) > 1 {
 		n, _ := strconv.Atoi(m[1])
 		if n > 0 {
@@ -1183,7 +1223,11 @@ func siteUpdateHandler(w http.ResponseWriter, r *http.Request) error {
 			saveExternalNames(names)
 		}
 		if siteBool(site, "enabled") {
-			if err := writeHostFile(siteStr(site, "conf_path"), nginxSiteConfig(site, "")); err != nil {
+			rootOverride := ""
+			if siteBool(site, "maintenance") {
+				rootOverride = maintenanceRoot(site)
+			}
+			if err := writeHostFile(siteStr(site, "conf_path"), nginxSiteConfig(site, rootOverride)); err != nil {
 				return err
 			}
 			if err := reloadIfNginxStrict(); err != nil {
