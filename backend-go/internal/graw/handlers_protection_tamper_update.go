@@ -1147,28 +1147,59 @@ func detectComposeDir() string {
 	return dir
 }
 
+// updateVersionTagRe 只接受语义版本 tag（1.2.3 / v1.2.3），过滤 latest、buildcache 等非版本标签。
+var updateVersionTagRe = regexp.MustCompile(`^v?\d+\.\d+\.\d+$`)
+
+// fetchLatestVersion 查询 Docker Hub 上最新的语义版本 tag；网络/解析失败返回空串。
+// 不能直接取 tags 接口第一条：仓库里可能存在 buildcache / latest 等非版本标签。
+func fetchLatestVersion() string {
+	client := &http.Client{Timeout: 8 * time.Second}
+	req, err := http.NewRequest(http.MethodGet,
+		"https://hub.docker.com/v2/repositories/shunx/graw/tags?page_size=100&ordering=last_updated", nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("User-Agent", "Graw-Panel")
+	resp, err := client.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	var payload struct {
+		Results []struct {
+			Name string `json:"name"`
+		} `json:"results"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&payload) != nil {
+		return ""
+	}
+	latest := ""
+	for _, item := range payload.Results {
+		name := strings.TrimSpace(item.Name)
+		if !updateVersionTagRe.MatchString(name) {
+			continue
+		}
+		if latest == "" || compareVersion(name, latest) > 0 {
+			latest = name
+		}
+	}
+	return strings.TrimPrefix(latest, "v")
+}
+
 func registerUpdateRoutes(a *App) {
 	a.Get("/api/update/status", adminOnly(), func(w http.ResponseWriter, r *http.Request) error {
 		current := SelfAppVersion()
-		latest := ""
-		client := &http.Client{Timeout: 5 * time.Second}
-		if resp, err := client.Get("https://hub.docker.com/v2/repositories/shunx/graw/tags?page_size=1"); err == nil {
-			defer resp.Body.Close()
-			var payload struct {
-				Results []struct {
-					Name string `json:"name"`
-				} `json:"results"`
-			}
-			if json.NewDecoder(resp.Body).Decode(&payload) == nil && len(payload.Results) > 0 {
-				latest = payload.Results[0].Name
-			}
-		}
+		latest := fetchLatestVersion()
 		deployMode, deployDetail := "local", "local"
 		if isRunningInContainer() {
 			deployMode = "docker"
-			deployDetail = "compose"
-			if detectComposeDir() == "" {
-				deployDetail = "docker-run"
+			deployDetail = "docker-run"
+			if dir := detectComposeDir(); dir != "" {
+				// 只有 compose 项目目录在当前进程内可见时才能执行 compose 更新，
+				// 否则 /api/update/apply 会在 cd 时失败，前端不应显示「立即更新」。
+				if st, err := os.Stat(dir); err == nil && st.IsDir() {
+					deployDetail = "compose"
+				}
 			}
 		}
 		return WriteJSON(w, 200, map[string]any{
@@ -1211,6 +1242,12 @@ func registerUpdateRoutes(a *App) {
 			updateState.running = false
 			updateState.Unlock()
 			return NewHTTPError(400, "无法获取面板自身 compose 信息，请设置 GRAW_COMPOSE_DIR 或使用「Docker 管理-容器升级」手动更新。")
+		}
+		if st, serr := os.Stat(dir); serr != nil || !st.IsDir() {
+			updateState.Lock()
+			updateState.running = false
+			updateState.Unlock()
+			return NewHTTPError(400, "compose 项目目录在当前面板进程内不可见，请挂载该目录或设置 GRAW_COMPOSE_DIR，或使用「Docker 管理-容器升级」手动更新。")
 		}
 		go func() {
 			defer func() {

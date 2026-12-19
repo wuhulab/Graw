@@ -174,7 +174,11 @@ func registerBackupRoutes(a *App) {
 			return NewHTTPError(404, "备份任务不存在")
 		}
 		if v, ok := req["name"]; ok {
-			task["name"] = strings.TrimSpace(str(v))
+			name := strings.TrimSpace(str(v))
+			if name == "" || len(name) > 64 {
+				return NewHTTPError(400, "任务名称必填且不超过 64 字符")
+			}
+			task["name"] = name
 		}
 		if v, ok := req["source"]; ok {
 			source, err := validateBackupSource(str(v))
@@ -200,10 +204,18 @@ func registerBackupRoutes(a *App) {
 			task["schedule"] = strings.TrimSpace(str(v))
 		}
 		if v, ok := req["keep_count"]; ok {
-			task["keep_count"] = intOf(v)
+			n := intOf(v)
+			if n < 0 || n > 10000 {
+				return NewHTTPError(422, "保留份数超出范围")
+			}
+			task["keep_count"] = n
 		}
 		if v, ok := req["keep_days"]; ok {
-			task["keep_days"] = intOf(v)
+			n := intOf(v)
+			if n < 0 || n > 36500 {
+				return NewHTTPError(422, "保留天数超出范围")
+			}
+			task["keep_days"] = n
 		}
 		if v, ok := req["enabled"]; ok {
 			task["enabled"] = boolOf(v)

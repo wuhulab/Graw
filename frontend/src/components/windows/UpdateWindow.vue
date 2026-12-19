@@ -5,11 +5,10 @@
     面板「更新」应用。展示当前版本与最新版本，检查有无可用更新，
     并对 Docker 容器部署的面板执行一键更新：
       - 检查更新（GET /api/update/status）：返回当前 / 最新版本、部署模式与部署细分；
-      - 一键更新（POST /api/update/apply）：支持 compose（docker compose up -d）
-        与 docker run 单容器（README 安装方式）两种部署形态，触发后后端
-        拉取新镜像并重建面板容器，页面会短暂不可用；
+      - 一键更新（POST /api/update/apply）：当前 Go 后端支持 compose（docker compose up -d）
+        部署形态，触发后后端拉取新镜像并重建面板容器，页面会短暂不可用；
       - 查看更新日志（GET /api/update/log）：展示最近一次更新执行详情。
-    本机运行（非容器）只提示手动升级，不提供一键按钮。
+    本机运行（非容器）与 docker run 单容器部署只提示手动升级，不提供一键按钮。
 
   用到的后端模块：
     /api/update/*（管理员权限）——status 检查版本、apply 触发更新、log 查看日志。
@@ -110,11 +109,11 @@ const deployModeText = computed(() => {
   return detailMap[detail] || status.value?.deploy_mode || '未知'
 })
 
-// 是否可一键更新：有新版本 且 部署为官方镜像的 Docker 容器（compose / docker run 均可）
+// 是否可一键更新：仅 compose 部署（docker-run 需手动升级；Go 后端当前只实现 compose 更新）
 const canApply = computed(() => {
   const s = status.value
   if (!s?.update_available || s.deploy_mode !== 'docker') return false
-  return s.deploy_detail === 'compose' || s.deploy_detail === 'docker-run'
+  return s.deploy_detail === 'compose'
 })
 
 // 检查更新：GET /api/update/status

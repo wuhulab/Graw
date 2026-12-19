@@ -364,21 +364,139 @@ func defaultFRP() map[string]any {
 		},
 		"client": map[string]any{
 			"serverAddr": "", "serverPort": 7000, "token": "", "configPath": "",
-			"loginFailExit": true, "logLevel": "info",
+			"loginFailExit": true, "logLevel": "info", "proxies": []any{},
 		},
-		"proxies": []any{},
 	}
 }
 
+// loadFRP 读取 frp.json 并与默认结构深合并。
+// 代理列表与 Python 旧版、前端一致存放在 client.proxies；早期 Go 版本曾写到顶层
+// proxies，这里在读取时迁移到 client.proxies，避免历史配置丢失。
 func loadFRP() map[string]any {
 	data := defaultFRP()
 	var raw map[string]any
 	if err := ReadJSON(DataPath("frp.json"), &raw); err == nil && raw != nil {
 		for k, v := range raw {
+			if k == "proxies" {
+				continue
+			}
+			if k == "server" || k == "client" {
+				if m, ok := v.(map[string]any); ok {
+					cur := mapOf(data[k])
+					for ck, cv := range m {
+						cur[ck] = cv
+					}
+					data[k] = cur
+					continue
+				}
+			}
 			data[k] = v
 		}
+		if legacy, ok := raw["proxies"].([]any); ok && len(legacy) > 0 {
+			client := mapOf(data["client"])
+			if cur, ok := client["proxies"].([]any); !ok || len(cur) == 0 {
+				client["proxies"] = legacy
+				data["client"] = client
+			}
+		}
+	}
+	client := mapOf(data["client"])
+	if _, ok := client["proxies"].([]any); !ok {
+		client["proxies"] = []any{}
 	}
 	return data
+}
+
+var (
+	frpProxyNameRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	frpProxyTypes  = map[string]bool{"tcp": true, "udp": true, "http": true, "https": true}
+	frpDomainSegRe = regexp.MustCompile(`^[A-Za-z0-9*]([A-Za-z0-9-]*[A-Za-z0-9])?$`)
+)
+
+func frpClientProxies(data map[string]any) []map[string]any {
+	return frpItems(mapOf(data["client"]), "proxies")
+}
+
+func setFRPClientProxies(data map[string]any, proxies []map[string]any) {
+	client := mapOf(data["client"])
+	list := make([]any, 0, len(proxies))
+	for _, p := range proxies {
+		list = append(list, p)
+	}
+	client["proxies"] = list
+	data["client"] = client
+}
+
+// frpValidateProxy 校验并规范化一条客户端代理规则（与 Python 旧版校验口径一致）。
+func frpValidateProxy(req map[string]any) (map[string]any, *HTTPError) {
+	name := strings.TrimSpace(str(req["name"]))
+	if !frpProxyNameRe.MatchString(name) {
+		return nil, NewHTTPError(400, "代理名仅允许字母、数字、_、-，且长度为 1-64")
+	}
+	typ := strings.ToLower(strings.TrimSpace(str(req["type"])))
+	if typ == "" {
+		typ = "tcp"
+	}
+	if !frpProxyTypes[typ] {
+		return nil, NewHTTPError(400, "不支持的代理类型")
+	}
+	localIP := strings.TrimSpace(str(req["localIp"]))
+	if localIP == "" {
+		localIP = "127.0.0.1"
+	}
+	if nsCtrlRe.MatchString(localIP) || strings.ContainsAny(localIP, " \t\r\n") {
+		return nil, NewHTTPError(400, "本地地址包含非法字符")
+	}
+	localPort := intOf(req["localPort"])
+	if localPort < 1 || localPort > 65535 {
+		return nil, NewHTTPError(400, "本地端口需在 1-65535 之间")
+	}
+	remark := strings.TrimSpace(str(req["remark"]))
+	if nsCtrlRe.MatchString(remark) {
+		return nil, NewHTTPError(400, "备注不能包含控制字符")
+	}
+	out := map[string]any{
+		"name": name, "type": typ, "localIp": localIP, "localPort": localPort,
+		"useEncryption": boolOf(req["useEncryption"]), "useCompression": boolOf(req["useCompression"]),
+		"enabled": true, "remark": remark,
+	}
+	if v, ok := req["enabled"]; ok {
+		out["enabled"] = boolOf(v)
+	}
+	if typ == "tcp" || typ == "udp" {
+		remotePort := intOf(req["remotePort"])
+		if remotePort < 1 || remotePort > 65535 {
+			return nil, NewHTTPError(400, "tcp/udp 代理必须填写 1-65535 的远程端口")
+		}
+		out["remotePort"] = remotePort
+		out["customDomains"] = ""
+		return out, nil
+	}
+	domains := []string{}
+	for _, part := range strings.Split(str(req["customDomains"]), ",") {
+		d := strings.ToLower(strings.TrimSpace(part))
+		if d == "" {
+			continue
+		}
+		segs := strings.Split(d, ".")
+		valid := len(segs) >= 2
+		for _, seg := range segs {
+			if !frpDomainSegRe.MatchString(seg) {
+				valid = false
+				break
+			}
+		}
+		if !valid {
+			return nil, NewHTTPError(400, "自定义域名格式非法: "+d)
+		}
+		domains = append(domains, d)
+	}
+	if len(domains) == 0 {
+		return nil, NewHTTPError(400, "http/https 代理必须填写自定义域名")
+	}
+	out["customDomains"] = strings.Join(domains, ",")
+	out["remotePort"] = nil
+	return out, nil
 }
 
 func frpConfigPath(data map[string]any) string {
@@ -462,20 +580,30 @@ func frpRender(data map[string]any) string {
 		if tok := str(c["token"]); tok != "" {
 			lines = append(lines, "auth.token = "+tomlStr(tok))
 		}
-		for _, p := range frpItems(data, "proxies") {
+		for _, p := range frpItems(c, "proxies") {
 			if !boolOf(p["enabled"]) {
 				continue
 			}
+			ptype := defaultString(strings.ToLower(strings.TrimSpace(str(p["type"]))), "tcp")
 			lines = append(lines, "", "[[proxies]]")
 			lines = append(lines, "name = "+tomlStr(str(p["name"])))
-			lines = append(lines, "type = "+tomlStr(defaultString(str(p["type"]), "tcp")))
+			lines = append(lines, "type = "+tomlStr(ptype))
 			lines = append(lines, "localIP = "+tomlStr(defaultString(str(p["localIp"]), "127.0.0.1")))
 			lines = append(lines, fmt.Sprintf("localPort = %d", intOf(p["localPort"])))
-			if rp := intOf(p["remotePort"]); rp > 0 {
-				lines = append(lines, fmt.Sprintf("remotePort = %d", rp))
-			}
-			if cd := str(p["customDomains"]); cd != "" {
-				lines = append(lines, "customDomains = ["+tomlStr(cd)+"]")
+			if ptype == "tcp" || ptype == "udp" {
+				if rp := intOf(p["remotePort"]); rp > 0 {
+					lines = append(lines, fmt.Sprintf("remotePort = %d", rp))
+				}
+			} else {
+				domains := []string{}
+				for _, part := range strings.Split(str(p["customDomains"]), ",") {
+					if d := strings.TrimSpace(part); d != "" {
+						domains = append(domains, tomlStr(d))
+					}
+				}
+				if len(domains) > 0 {
+					lines = append(lines, "customDomains = ["+strings.Join(domains, ", ")+"]")
+				}
 			}
 			if boolOf(p["useEncryption"]) {
 				lines = append(lines, "transport.useEncryption = true")
@@ -683,9 +811,11 @@ func registerFRPRoutes(a *App) {
 				data[key] = cur
 			}
 		}
+		// 兼容旧版调用方把 proxies 放在顶层的写法，统一落到 client.proxies。
 		if v, ok := req["proxies"].([]any); ok {
-			data["proxies"] = v
+			setFRPClientProxies(data, sliceOfMaps(v))
 		}
+		delete(data, "proxies")
 		if err := WriteJSONFile(DataPath("frp.json"), data); err != nil {
 			return err
 		}
@@ -713,19 +843,25 @@ func registerFRPRoutes(a *App) {
 		if err := DecodeJSON(r, &req); err != nil {
 			return err
 		}
-		if strings.TrimSpace(str(req["name"])) == "" {
-			return NewHTTPError(400, "代理名称不能为空")
-		}
-		req["id"] = "proxy_" + randomHex(8)
-		if _, ok := req["enabled"]; !ok {
-			req["enabled"] = true
+		proxy, herr := frpValidateProxy(req)
+		if herr != nil {
+			return herr
 		}
 		data := loadFRP()
-		data["proxies"] = append(frpItems(data, "proxies"), req)
+		proxies := frpClientProxies(data)
+		for _, p := range proxies {
+			if str(p["name"]) == str(proxy["name"]) {
+				return NewHTTPError(400, "代理名已存在: "+str(proxy["name"]))
+			}
+		}
+		proxy["id"] = "proxy_" + randomHex(8)
+		proxy["created_at"] = time.Now().Format("2006-01-02T15:04:05")
+		proxies = append(proxies, proxy)
+		setFRPClientProxies(data, proxies)
 		if err := WriteJSONFile(DataPath("frp.json"), data); err != nil {
 			return err
 		}
-		return WriteJSON(w, 200, req)
+		return WriteJSON(w, 200, proxy)
 	})
 	a.Put("/api/frp/proxies/{proxy_id}", perm("frp"), func(w http.ResponseWriter, r *http.Request) error {
 		id := PathParam(r, "proxy_id")
@@ -736,20 +872,40 @@ func registerFRPRoutes(a *App) {
 		// 代理 ID 由服务端生成，编辑接口不允许覆盖。
 		stripManagedFields(req, "id")
 		data := loadFRP()
-		proxies := frpItems(data, "proxies")
+		proxies := frpClientProxies(data)
 		var proxy map[string]any
 		for _, p := range proxies {
 			if str(p["id"]) == id {
 				proxy = p
-				for k, v := range req {
-					p[k] = v
-				}
+				break
 			}
 		}
 		if proxy == nil {
 			return NewHTTPError(404, "代理不存在")
 		}
-		data["proxies"] = proxies
+		merged := map[string]any{}
+		for k, v := range proxy {
+			merged[k] = v
+		}
+		for k, v := range req {
+			merged[k] = v
+		}
+		normalized, herr := frpValidateProxy(merged)
+		if herr != nil {
+			return herr
+		}
+		for _, p := range proxies {
+			if str(p["id"]) == id && str(p["name"]) == str(normalized["name"]) {
+				continue
+			}
+			if str(p["name"]) == str(normalized["name"]) {
+				return NewHTTPError(400, "代理名已存在: "+str(normalized["name"]))
+			}
+		}
+		for k, v := range normalized {
+			proxy[k] = v
+		}
+		setFRPClientProxies(data, proxies)
 		if err := WriteJSONFile(DataPath("frp.json"), data); err != nil {
 			return err
 		}
@@ -759,12 +915,18 @@ func registerFRPRoutes(a *App) {
 		id := PathParam(r, "proxy_id")
 		data := loadFRP()
 		kept := []map[string]any{}
-		for _, p := range frpItems(data, "proxies") {
-			if str(p["id"]) != id {
-				kept = append(kept, p)
+		found := false
+		for _, p := range frpClientProxies(data) {
+			if str(p["id"]) == id {
+				found = true
+				continue
 			}
+			kept = append(kept, p)
 		}
-		data["proxies"] = kept
+		if !found {
+			return NewHTTPError(404, "代理不存在")
+		}
+		setFRPClientProxies(data, kept)
 		if err := WriteJSONFile(DataPath("frp.json"), data); err != nil {
 			return err
 		}
@@ -772,16 +934,28 @@ func registerFRPRoutes(a *App) {
 	})
 	a.Post("/api/frp/toggle-proxy/{proxy_id}", perm("frp"), func(w http.ResponseWriter, r *http.Request) error {
 		id := PathParam(r, "proxy_id")
+		var body map[string]any
+		_ = DecodeJSON(r, &body)
 		data := loadFRP()
-		proxies := frpItems(data, "proxies")
+		proxies := frpClientProxies(data)
 		enabled := false
+		found := false
 		for _, p := range proxies {
-			if str(p["id"]) == id {
-				p["enabled"] = !boolOf(p["enabled"])
-				enabled = boolOf(p["enabled"])
+			if str(p["id"]) != id {
+				continue
 			}
+			found = true
+			if v, ok := body["enabled"]; ok {
+				p["enabled"] = boolOf(v)
+			} else {
+				p["enabled"] = !boolOf(p["enabled"])
+			}
+			enabled = boolOf(p["enabled"])
 		}
-		data["proxies"] = proxies
+		if !found {
+			return NewHTTPError(404, "代理不存在")
+		}
+		setFRPClientProxies(data, proxies)
 		if err := WriteJSONFile(DataPath("frp.json"), data); err != nil {
 			return err
 		}

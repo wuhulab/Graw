@@ -42,7 +42,7 @@
     <div v-if="tab === 'tasks'" class="tab-body">
       <div class="table-toolbar">
         <span class="hint">手动或按计划备份目录/文件，自动按保留策略清理旧备份，可选上传到远程 WebDAV</span>
-        <button class="ui-btn primary" @click="emit('openBackupTaskForm', { task: null, remotes })">
+        <button class="ui-btn primary" @click="emit('openBackupTaskForm', { task: null, remotes, defaultDir: status.backup_dir })">
           <Plus :size="14" /> 新建备份任务
         </button>
       </div>
@@ -86,7 +86,7 @@
               </td>
               <td class="actions-cell">
                 <button class="ui-btn mini" :disabled="busy" @click="doRun(t)">立即备份</button>
-                <button class="ui-btn mini" :disabled="busy" @click="emit('openBackupTaskForm', { task: t, remotes })">编辑</button>
+                <button class="ui-btn mini" :disabled="busy" @click="emit('openBackupTaskForm', { task: t, remotes, defaultDir: status.backup_dir })">编辑</button>
                 <button class="ui-btn mini danger-text" :disabled="busy" @click="doDelete(t)">删除</button>
               </td>
             </tr>

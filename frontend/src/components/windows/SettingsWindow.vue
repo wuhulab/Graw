@@ -597,7 +597,7 @@
           <!-- 版本更新提示：发现新版显示一键更新；已最新则提示已是最新 -->
           <template v-if="updateAvailable">
             <span class="update-hint">→ {{ $t('settings.about.updateAvailable', { version: latestVersion }) }}</span>
-            <button class="btn btn-update" :disabled="updating" @click="doUpdate">
+            <button v-if="canUpdate" class="btn btn-update" :disabled="updating" @click="doUpdate">
               {{ updating ? $t('settings.about.updating') : $t('settings.about.updateNow') }}
             </button>
           </template>
@@ -1349,6 +1349,7 @@ async function loadVersion() {
 // ---- 面板版本更新检测与一键更新 ----
 // 仅管理员可更新（后端 /api/update 挂 ADMIN 依赖）；检测失败时静默隐藏更新区
 const updateAvailable = ref(false)
+const canUpdate = ref(false) // 仅 compose 部署支持面板内一键更新
 const latestVersion = ref('')
 const updateChecked = ref(false) // 是否已完成版本检测（区分「未检测」与「已是最新」）
 const updating = ref(false)
@@ -1359,11 +1360,13 @@ async function loadUpdateStatus() {
   try {
     const res = await updateApi.status()
     updateAvailable.value = !!res.update_available
+    canUpdate.value = !!res.update_available && res.deploy_mode === 'docker' && res.deploy_detail === 'compose'
     latestVersion.value = res.latest_version || ''
     updateChecked.value = true
   } catch (e) {
     // 网络/权限异常（如非管理员）时静默，不显示任何更新提示
     updateAvailable.value = false
+    canUpdate.value = false
     updateChecked.value = false
   }
 }

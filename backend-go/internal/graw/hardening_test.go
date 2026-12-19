@@ -900,3 +900,63 @@ func TestSvcValidateItemRejectsInjectedTarget(t *testing.T) {
 		t.Fatalf("合法端口目标应通过: %v", err)
 	}
 }
+
+// TestFRPClientProxiesAndRender 验证 FRP 代理存放在 client.proxies（与前端/Python 一致），
+// 且渲染 frpc.toml 时按代理类型输出 remotePort 或逗号分隔的 customDomains 列表。
+func TestFRPClientProxiesAndRender(t *testing.T) {
+	proxy, herr := frpValidateProxy(map[string]any{
+		"name": "web", "type": "tcp", "localIp": "127.0.0.1", "localPort": 8080, "remotePort": 18080, "enabled": true,
+	})
+	if herr != nil {
+		t.Fatalf("合法 tcp 代理应通过: %v", herr)
+	}
+	httpProxy, herr := frpValidateProxy(map[string]any{
+		"name": "site", "type": "http", "localIp": "127.0.0.1", "localPort": 8080,
+		"customDomains": "a.example.com, *.b.example.com", "enabled": true,
+	})
+	if herr != nil {
+		t.Fatalf("合法 http 代理应通过: %v", herr)
+	}
+	if _, herr := frpValidateProxy(map[string]any{
+		"name": "bad name", "type": "tcp", "localPort": 8080, "remotePort": 18080,
+	}); herr == nil {
+		t.Fatal("含空格的代理名应被拒绝")
+	}
+	if _, herr := frpValidateProxy(map[string]any{
+		"name": "noport", "type": "tcp", "localPort": 8080,
+	}); herr == nil {
+		t.Fatal("tcp 代理缺少远程端口应被拒绝")
+	}
+	if _, herr := frpValidateProxy(map[string]any{
+		"name": "nodomain", "type": "http", "localPort": 8080,
+	}); herr == nil {
+		t.Fatal("http 代理缺少域名应被拒绝")
+	}
+	data := map[string]any{
+		"mode": "client",
+		"client": map[string]any{
+			"serverAddr": "1.2.3.4", "serverPort": 7000, "logLevel": "info",
+			"proxies": []any{proxy, httpProxy},
+		},
+	}
+	out := frpRender(data)
+	for _, want := range []string{
+		"[[proxies]]", `name = "web"`, "remotePort = 18080",
+		`customDomains = ["a.example.com", "*.b.example.com"]`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("frpc.toml 缺少 %q：\n%s", want, out)
+		}
+	}
+}
+
+// TestSSHPubLineReAllowsUnicodeComment 验证带中文/符号注释的公钥行仍能通过校验。
+func TestSSHPubLineReAllowsUnicodeComment(t *testing.T) {
+	line := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKx0 test@host 中文备注 (测试)"
+	if !sshPubLineRe.MatchString(line) {
+		t.Fatal("含中文注释的公钥行应被接受")
+	}
+	if sshPubLineRe.MatchString("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKx0 bad\ncomment") {
+		t.Fatal("含换行的公钥行应被拒绝")
+	}
+}

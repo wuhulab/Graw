@@ -25,7 +25,8 @@ var (
 	sshKeyIDRe   = regexp.MustCompile(`^key_[0-9a-fA-F]{6,32}$`)
 	sshKeyTypeRe = regexp.MustCompile(`^(ed25519|rsa)$`)
 	sshKeyMaxPEM = 64 * 1024
-	sshPubLineRe = regexp.MustCompile(`^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256)\s+[A-Za-z0-9+/=]+\s*([A-Za-z0-9@._\-/ ]*)$`)
+	// 公钥行 = 算法 + base64 公钥 + 可选注释（注释可为中文/符号，但不能含控制字符）。
+	sshPubLineRe = regexp.MustCompile(`^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521))\s+[A-Za-z0-9+/=]+(?:\s+[^\x00-\x1f\x7f]*)?$`)
 )
 
 func sshKeysMetaPath() string { return DataPath("sshkeys.json") }
@@ -161,6 +162,9 @@ func registerSSHKeyRoutes(a *App) {
 		}
 		if len(comment) > 128 {
 			return NewHTTPError(400, "注释过长")
+		}
+		if strings.ContainsAny(comment, "\r\n\x00") {
+			return NewHTTPError(400, "注释不能包含换行或控制字符")
 		}
 		var rawKey any
 		if req.KeyType == "rsa" {

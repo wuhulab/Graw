@@ -102,8 +102,12 @@ func fileHash(path, algo string) (map[string]any, error) {
 		return nil, filesOpError(err, "读取文件失败")
 	}
 	var h hash.Hash
-	switch strings.ToLower(algo) {
-	case "", "sha256":
+	algo = strings.ToLower(strings.TrimSpace(algo))
+	if algo == "" {
+		algo = "sha256"
+	}
+	switch algo {
+	case "sha256":
 		h = sha256.New()
 	case "md5":
 		h = md5.New()
@@ -114,7 +118,7 @@ func fileHash(path, algo string) (map[string]any, error) {
 	}
 	_, _ = h.Write(data)
 	return map[string]any{
-		"path": UnhostPath(p), "algo": strings.ToLower(algo), "size": size,
+		"path": UnhostPath(p), "algo": algo, "size": size,
 		"hash": hex.EncodeToString(h.Sum(nil)),
 	}, nil
 }

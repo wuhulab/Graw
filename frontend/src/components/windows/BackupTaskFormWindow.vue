@@ -86,7 +86,8 @@ import { bumpForm } from '../../store/formBus'
 // task: 编辑对象（null = 新建）；remotes: 远程目标列表（父窗口传入，供下拉选择）
 const props = defineProps({
   task: { type: Object, default: null },
-  remotes: { type: Array, default: () => [] }
+  remotes: { type: Array, default: () => [] },
+  defaultDir: { type: String, default: '' }
 })
 const emit = defineEmits(['close'])
 
@@ -108,7 +109,7 @@ const form = reactive(props.task
   : { name: '', source: '', target: '', schedule: '', keep_count: 10, keep_days: 0, enabled: true, remote_id: '' })
 
 // 默认备份目录提示：新建时显示服务端默认目录（父窗口未传则不显示）
-const defaultTarget = props.remotes && props.remotes._default_dir ? props.remotes._default_dir : ''
+const defaultTarget = props.defaultDir || ''
 
 // --- 保存：新建走 createTask，编辑走 updateTask，成功后通知父窗口刷新并自关 ---
 async function save() {
