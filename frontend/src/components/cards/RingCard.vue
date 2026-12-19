@@ -41,7 +41,7 @@
         class="temp-item"
         :class="{ hot: s.value >= TEMP_HOT }"
         :title="`${s.name} ${s.value}°C`"
-      >{{ s.name }} {{ Math.round(s.value) }}°C</span>
+      ><span class="temp-name">{{ shortTempName(s.name) }}</span><span class="temp-val">{{ Math.round(s.value) }}°C</span></span>
       <span v-if="temps.length > shownTemps.length" class="temp-more">+{{ temps.length - shownTemps.length }}</span>
     </div>
     <!-- 当前管理节点不可达/数据过期时的降级提示 -->
@@ -83,6 +83,13 @@ const AUTO_RESIZE = { throttle: 0 }
 const temps = computed(() => (Array.isArray(props.overview?.temps) ? props.overview.temps : []))
 // 卡片内最多展示 3 条，其余折叠为 "+N"（避免撑破卡片宽度）
 const shownTemps = computed(() => temps.value.slice(0, 3))
+
+// 本地 gopsutil 的传感器名带芯片前缀（如 coretemp_core_0、k10temp_Tctl），
+// 展示时去掉芯片名只保留标签，避免卡片内名称过长被省略；远端采集本就是标签名，不受影响。
+const CHIP_PREFIX_RE = /^(?:coretemp|k10temp|zenpower|nvme|acpitz|cpu_thermal|soc_thermal)_/i
+function shortTempName(name) {
+  return String(name || '').replace(CHIP_PREFIX_RE, '')
+}
 
 // 计算环形图主色：优先「界面设置」中配置的统一颜色；启用告警且使用率超阈值时变红
 function mainColor(percent) {
@@ -152,20 +159,38 @@ const storageOption = computed(() => ringOption(props.overview?.storage?.percent
   white-space: nowrap;
 }
 .temp-title {
+  flex: none;
   font-weight: 600;
   color: var(--g-text);
 }
+/* 传感器名可省略、温度值固定完整显示（此前整体省略导致数值被裁掉） */
 .temp-item {
-  max-width: 96px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 130px;
+}
+.temp-name {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.temp-val {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--g-text);
+}
 /* 过热高亮：与环形图告警红保持一致 */
-.temp-item.hot {
+.temp-item.hot,
+.temp-item.hot .temp-val {
   color: #f5222d;
   font-weight: 600;
 }
 .temp-more {
+  flex: none;
   color: var(--g-text-muted);
 }
 </style>

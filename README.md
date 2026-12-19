@@ -235,8 +235,8 @@ go run .                         # 默认监听 :8000
 
 ```bash
 cd frontend
-npm install
-npm run dev                      # → http://localhost:5173，Vite 代理 /api 与 ws 到 :8000
+pnpm install
+pnpm run dev                      # → http://localhost:5173，Vite 代理 /api 与 ws 到 :8000
 ```
 
 > Windows 的 PowerShell/cmd 不支持 `&&`，多命令请用分号 `;` 分隔。

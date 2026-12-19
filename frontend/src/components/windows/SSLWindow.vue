@@ -57,12 +57,14 @@
       <div class="ui-modal">
         <h3>{{ $t('ssl.detailTitle', { name: detail.cert?.name || '' }) }}</h3>
         <table class="kv">
-          <tr><th>{{ $t('ssl.issuer') }}</th><td>{{ detail.data?.issuer || '-' }}</td></tr>
-          <tr><th>{{ $t('ssl.subject') }}</th><td>{{ detail.data?.subject || '-' }}</td></tr>
-          <tr><th>Serial</th><td class="mono">{{ detail.data?.serial || '-' }}</td></tr>
-          <tr><th>{{ $t('ssl.notBefore') }}</th><td>{{ detail.data?.not_before || '-' }}</td></tr>
-          <tr><th>{{ $t('ssl.notAfter') }}</th><td>{{ detail.data?.not_after || '-' }}</td></tr>
-          <tr><th>SAN</th><td class="mono">{{ (detail.data?.dns_names || []).join(', ') || '-' }}</td></tr>
+          <tbody>
+            <tr><th>{{ $t('ssl.issuer') }}</th><td>{{ detail.data?.issuer || '-' }}</td></tr>
+            <tr><th>{{ $t('ssl.subject') }}</th><td>{{ detail.data?.subject || '-' }}</td></tr>
+            <tr><th>Serial</th><td class="mono">{{ detail.data?.serial || '-' }}</td></tr>
+            <tr><th>{{ $t('ssl.notBefore') }}</th><td>{{ detail.data?.not_before || '-' }}</td></tr>
+            <tr><th>{{ $t('ssl.notAfter') }}</th><td>{{ detail.data?.not_after || '-' }}</td></tr>
+            <tr><th>SAN</th><td class="mono">{{ (detail.data?.dns_names || []).join(', ') || '-' }}</td></tr>
+          </tbody>
         </table>
         <div class="ui-actions"><button class="ui-btn" @click="detail.show = false">{{ $t('common.close') }}</button></div>
       </div>

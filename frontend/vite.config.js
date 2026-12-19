@@ -10,6 +10,28 @@ import vue from '@vitejs/plugin-vue'                    // 编译 Vue 单文件�
 
 export default defineConfig({
   plugins: [vue()],
+  // 预优化全部运行时依赖：窗口/卡片多为按需异步加载，若依赖只在懒加载组件里首次出现，
+  // Vite 会在运行时重新优化并刷新依赖 hash，旧页面残留的旧版 Vue 运行时与新版并存，
+  // 会报 "currentRenderingInstance is null"（renderSlot 读取 .ce）等渲染异常。
+  optimizeDeps: {
+    include: [
+      'vue',
+      'vue-i18n',
+      'axios',
+      'echarts',
+      'echarts/core',
+      'echarts/charts',
+      'echarts/components',
+      'echarts/renderers',
+      'vue-echarts',
+      'lucide-vue-next',
+      'dompurify',
+      'markdown-it',
+      'markdown-it-task-lists',
+      '@xterm/xterm',
+      '@xterm/addon-fit'
+    ]
+  },
   server: {
     port: 5173,                                        // 前端开发服务器端口（npm run dev 访问地址）
     proxy: {
