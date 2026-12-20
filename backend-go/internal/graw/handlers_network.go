@@ -264,6 +264,9 @@ func netmapProxyHandler(w http.ResponseWriter, r *http.Request) error {
 	if !HasPerm(u, "netmap") {
 		return WriteJSON(w, 403, map[string]any{"detail": "需要 netmap 模块权限"})
 	}
+	if !pluginModuleActive("netmap") {
+		return WriteJSON(w, 404, map[string]any{"detail": "模块「netmap」已拆分为插件，请先在应用商店「插件专区」安装并启用对应插件"})
+	}
 	item := findNetmapItem(PathParam(r, "item_id"))
 	if item == nil {
 		return WriteJSON(w, 404, map[string]any{"detail": "映射条目不存在"})
@@ -1534,6 +1537,11 @@ func startVPNWatchdog() {
 				time.Sleep(60 * time.Second)
 				func() {
 					defer func() { _ = recover() }()
+					// VPN 插件被停用/卸载后，看门狗退出并停掉已运行的核心。
+					if !pluginModuleActive("vpn") {
+						vpnStop()
+						return
+					}
 					data := loadVPN()
 					if !boolOf(data["enabled"]) || !boolOf(data["lowPower"]) {
 						return
@@ -1724,6 +1732,9 @@ func registerVPNRoutes(a *App) {
 		return WriteJSON(w, 200, map[string]any{"log": s})
 	})
 	a.Get("/api/vpn/sub", customAuth(), func(w http.ResponseWriter, r *http.Request) error {
+		if !pluginModuleActive("vpn") {
+			return NewHTTPError(404, "模块「vpn」已拆分为插件，请先在应用商店「插件专区」安装并启用对应插件")
+		}
 		data := loadVPN()
 		token := r.URL.Query().Get("token")
 		if token == "" || data["subToken"] == "" || !hmac.Equal([]byte(token), []byte(str(data["subToken"]))) {
@@ -1742,7 +1753,11 @@ func registerVPNRoutes(a *App) {
 }
 
 // RestoreVPN 面板启动时按配置恢复 VPN 核心（低占用模式等待首次唤醒）。
+// VPN 已拆分为插件：未安装/未启用时不做任何恢复动作。
 func RestoreVPN() {
+	if !pluginModuleActive("vpn") {
+		return
+	}
 	data := loadVPN()
 	if boolOf(data["enabled"]) && !boolOf(data["lowPower"]) {
 		if err := vpnStart(data); err != nil {

@@ -270,8 +270,47 @@ flowchart TD
 
 ---
 
+## 简单运维助手（只调用终端，2026-12-19 新增）
+
+「运维助手」是一个极简 AI 对话窗口（桌面/侧边栏入口，`perm=terminal`），模型**只能**调用
+唯一工具 `run_terminal`，没有文件、Docker、数据库等其它工具：
+
+1. 模型配置保存在 `data/opsassistant.json`（`base_url` / `api_key` / `model` / 超时 / 最大步数），
+   接口 `GET/PUT /api/opsassistant/config` 只回 `api_key_set`。
+2. `POST /api/opsassistant/chat` 把系统提示、最近 10 条历史与用户消息发给 OpenAI 兼容接口，
+   请求里只声明 `run_terminal` 一个函数工具；模型返回其它工具名一律拒绝。
+3. 每条 `run_terminal` 命令经 `HostShell` 在当前管理节点执行（本地 / chroot / SSH 远端沿用
+   现有节点作用域），输出截断后作为 tool 消息回给模型，最多循环 `max_steps`（默认 5，上限 10）步。
+4. 明显破坏性命令（`rm -rf /`、`mkfs`、`dd of=/dev/...`、关机/重启、fork 炸弹）会被拦截并
+   写入审计日志；每条实际执行的命令也写一条「运维助手执行命令」审计。
+
+```mermaid
+sequenceDiagram
+    participant U as 用户
+    participant F as OpsAssistantWindow
+    participant A as Graw 后端
+    participant M as 模型接口
+    participant H as HostShell
+    U->>F: 输入运维需求
+    F->>A: POST /api/opsassistant/chat
+    loop 最多 max_steps 步
+        A->>M: chat/completions (tools=[run_terminal])
+        M-->>A: tool_calls: run_terminal(command)
+        A->>A: 命令黑名单校验 + 写审计
+        A->>H: 执行 shell 命令（当前节点）
+        H-->>A: exit_code/stdout/stderr
+        A->>M: role=tool 结果
+    end
+    M-->>A: 最终回答
+    A-->>F: reply + steps 轨迹
+    F-->>U: 展示回答与终端执行卡片
+```
+
+---
+
 ## 更新记录
 
+- 2026-12-19：新增「简单运维助手」窗口与 `/api/opsassistant/*` 接口，仅暴露 `run_terminal` 终端工具。
 - 2026-11-28：
   - 新增右侧「工具」书签与多持久终端浮窗：每个终端带独立 `sid`，会话键为
     `<节点ID>|shell|sid|<sid>`，同一节点可并存多个常驻 shell，直到手动关闭；

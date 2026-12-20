@@ -12,7 +12,7 @@ RUN npm install --no-audit --no-fund
 COPY frontend/ .
 RUN npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.23-alpine AS go-builder
+FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS go-builder
 # 在构建宿主平台编译，再按目标平台交叉编译，避免 arm64 走 QEMU 模拟编译。
 ARG TARGETOS
 ARG TARGETARCH

@@ -27,7 +27,7 @@ RUN npm run build
 # 同样固定在构建宿主平台执行，再通过 GOOS/GOARCH 交叉编译出目标平台二进制，
 # 避免 arm64 走 QEMU 模拟编译。CGO_ENABLED=0 保证产物为纯静态二进制，
 # 可直接运行在 Alpine 运行时阶段。
-FROM --platform=$BUILDPLATFORM golang:1.23-alpine AS go-builder
+FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS go-builder
 
 ARG TARGETOS
 ARG TARGETARCH

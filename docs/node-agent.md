@@ -164,13 +164,18 @@ python deploy_agent.py --guest
 |------|------|------|
 | `GET` | `/api/sshkeys` | 密钥列表（仅元数据 + 指纹，**绝不返回私钥**） |
 | `GET` | `/api/sshkeys/nodes` | 可部署的 SSH 节点列表（脱敏） |
-| `POST` | `/api/sshkeys` | 生成新密钥，请求体 `{ "name": "...", "key_type": "ed25519" }`（`ed25519` 或 `rsa`） |
+| `POST` | `/api/sshkeys` | 生成新密钥，请求体 `{ "name": "...", "key_type": "ml-dsa-44-ed25519" }`（默认抗量子混合；支持 `ml-dsa-44` / `ml-dsa-65` / `ml-dsa-87`、`ml-dsa-44-ed25519` 等抗量子格式，以及 `ed25519` / `rsa` / `ecdsa` 经典格式） |
 | `POST` | `/api/sshkeys/import` | 导入已有私钥（PEM） |
 | `GET` | `/api/sshkeys/{key_id}/public` | 查看公钥（`authorized_keys` 格式） |
 | `POST` | `/api/sshkeys/{key_id}/deploy` | 部署公钥到节点，请求体 `{ "node_id": "..." }` |
 | `DELETE` | `/api/sshkeys/{key_id}` | 删除密钥（仅删面板保管的密钥与元数据） |
 
 部署是**幂等**的：先做连通性测试（不可达直接报错），再远程执行 `mkdir -p ~/.ssh && chmod 700 ~/.ssh`，公钥已存在则跳过、否则追加到 `~/.ssh/authorized_keys` 并 `chmod 600`。部署完成后把节点的 `auth` 改为 `key`、`key_path` 指向面板保管的私钥路径即可免密。
+
+**抗量子与安全提示（Go 后端）：**
+
+- 使用 `ed25519` / `rsa` / `ecdsa` 等经典算法生成密钥时，接口返回 `security_warning: "此算法不可安全，建议不要使用"`，前端会弹出安全警告并要求确认；建议改用 `ml-dsa-44-ed25519`（ML-DSA-44 + Ed25519 复合签名，算法名 `ssh-mldsa44-ed25519@openssh.com`）或纯 `ml-dsa-44/65/87`。
+- 所有到子节点的 SSH 连接（`agent.go` 的 `sshConnect`）**强制启用抗量子混合密钥交换**：`KeyExchanges` 仅配置 `mlkem768x25519-sha256` / `sntrup761x25519-sha512@openssh.com` / `sntrup761x25519-sha512` 等抗量子混合算法，不回退到经典 KEX；对端（如 OpenSSH 9.9+）不支持时握手会直接失败并提示。
 
 ## 4. 第三步：理解请求是怎么走的
 

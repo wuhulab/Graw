@@ -25,6 +25,7 @@
         <span class="title"><Store :size="16" /> {{ $t('appstore.title') }}</span>
         <span class="mode-tabs">
           <button class="mode-tab" :class="{ active: mode === 'store' }" @click="mode = 'store'">{{ $t('appstore.tabStore') }}</button>
+          <button class="mode-tab" :class="{ active: mode === 'plugin' }" @click="mode = 'plugin'">{{ $t('appstore.tabPlugins') }}</button>
           <button class="mode-tab" :class="{ active: mode === 'installed' }" @click="mode = 'installed'">{{ $t('appstore.tabInstalled') }}</button>
         </span>
         <span class="badge" :class="indexState.source === 'remote' ? 'ok' : 'warn'">
@@ -38,10 +39,13 @@
         <option v-for="cat in categories" :key="cat" :value="cat">{{ $t('appstore.categories.' + cat, cat) }}</option>
       </select>
       <!-- 搜索输入框 -->
-      <input v-if="mode === 'store'" class="search-inp" type="text" v-model.trim="searchQuery"
-             :placeholder="$t('appstore.searchPlaceholder')" />
+      <input v-if="mode === 'store' || mode === 'plugin'" class="search-inp" type="text" v-model.trim="searchQuery"
+             :placeholder="mode === 'plugin' ? $t('appstore.pluginSearchPlaceholder') : $t('appstore.searchPlaceholder')" />
       <button v-if="mode === 'store'" class="btn" :disabled="loading" @click="loadIndex(false)">
         {{ loading ? $t('common.loading') : $t('common.refresh') }}
+      </button>
+      <button v-if="mode === 'plugin'" class="btn" :disabled="pluginsLoading" @click="loadPlugins">
+        {{ pluginsLoading ? $t('common.loading') : $t('common.refresh') }}
       </button>
       <button class="btn" @click="emit('openAppStoreConfig', { indexUrl: configForm.index_url })"><Settings2 :size="14" /> {{ $t('appstore.indexConfig') }}</button>
     </div>
@@ -105,6 +109,63 @@
       </div>
     </div>
     </template>
+    <!-- ============ 插件专区视图 ============ -->
+    <template v-else-if="mode === 'plugin'">
+      <div class="plugin-zone-hint">
+        <Package :size="14" /> {{ $t('appstore.pluginsHint') }}
+      </div>
+      <div v-if="pluginError" class="error-banner">
+        <AlertTriangle :size="14" /> {{ pluginError }}
+      </div>
+      <div v-if="pluginsLoading && plugins.length === 0" class="empty">
+        <Loader2 :size="36" class="spin" />
+        <div>{{ $t('appstore.loadingIndex') }}</div>
+      </div>
+      <div v-else-if="filteredPlugins.length === 0" class="empty">
+        <Package :size="40" style="color:var(--g-text-muted);" />
+        <div>{{ plugins.length ? $t('appstore.noMatch') : $t('appstore.noPlugins') }}</div>
+      </div>
+      <div v-else class="app-grid">
+        <div v-for="p in filteredPlugins" :key="p.id" class="app-card plugin-card">
+          <div class="card-head">
+            <img class="app-icon" :src="p.icon" alt="" loading="lazy"
+                 @error="e => e.target.style.visibility = 'hidden'" />
+            <div class="card-titles">
+              <div class="app-name">
+                <span class="name-text">{{ pluginName(p) }}</span>
+                <span class="app-tag plugin-kind">{{ p.kind === 'panel' ? $t('appstore.pluginKindPanel') : $t('appstore.pluginKindApp') }}</span>
+              </div>
+              <div class="app-id mono">{{ p.id }}<template v-if="p.module"> · {{ p.module }}</template></div>
+            </div>
+            <div class="card-actions">
+              <a v-if="safeUrl(p.homepage)" class="icon-link" :href="safeUrl(p.homepage)" target="_blank" rel="noopener" :title="$t('appstore.officialWebsite')"><Globe :size="14" /></a>
+            </div>
+          </div>
+          <p class="app-desc">{{ pluginDesc(p) }}</p>
+          <div class="card-foot">
+            <div class="tags">
+              <span class="tag">{{ fmtVersion(p.version) }}</span>
+              <span v-if="p.installed" class="tag" :class="p.enabled ? 'port' : 'arch'">
+                {{ p.enabled ? $t('appstore.pluginEnabled') : $t('appstore.pluginStopped') }}
+              </span>
+            </div>
+            <div class="plugin-actions">
+              <button v-if="!p.installed" class="btn primary install" :disabled="pluginBusy === p.id" @click="installPlugin(p)">
+                {{ pluginBusy === p.id ? $t('appstore.pluginInstalling') : $t('appstore.pluginInstall') }}
+              </button>
+              <template v-else>
+                <button class="btn" :disabled="pluginBusy === p.id" @click="togglePlugin(p)">
+                  {{ p.enabled ? $t('common.stop') : $t('common.start') }}
+                </button>
+                <button class="btn danger" :disabled="pluginBusy === p.id" @click="uninstallPlugin(p)">
+                  {{ $t('appstore.pluginUninstall') }}
+                </button>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
     <!-- ============ 已安装应用视图 ============ -->
     <AppLifecyclePanel v-else />
 
@@ -140,10 +201,11 @@
 <script setup>
 import { ref, reactive, computed, onMounted, watch } from 'vue'   // 状态/表单/派生值/挂载钩子
 import { useI18n } from 'vue-i18n'   // 翻译函数与当前语种
-import { appStoreApi } from '../../api'   // 应用商店 API（索引/配置）
+import { appStoreApi, pluginApi } from '../../api'   // 应用商店 API（索引/配置）+ 插件管理 API
 import { localizedName, localizedDescription } from '../../appStoreL10n'   // 应用名/描述的多语言文案
 import { formBus } from '../../store/formBus'   // 表单保存信号：索引配置窗口保存成功后强制刷新
-import { Store, Settings2, Globe, Github, Container, AlertTriangle, Loader2, BookOpen, Search, ShieldAlert } from 'lucide-vue-next'   // 工具栏/卡片/弹窗图标
+import { loadPluginModules } from '../../store/plugins'   // 面板插件模块状态：安装/卸载后即时刷新功能入口
+import { Store, Settings2, Globe, Github, Container, AlertTriangle, Loader2, BookOpen, Search, ShieldAlert, Package } from 'lucide-vue-next'   // 工具栏/卡片/弹窗图标
 import AppLifecyclePanel from './AppLifecyclePanel.vue'   // 已安装应用生命周期页签
 
 const { t, te, locale } = useI18n()
@@ -177,9 +239,99 @@ function tagClass(t) {
 }
 
 const apps = ref([])   // 索引中的应用列表
-const mode = ref('store')   // store=商店索引，installed=已安装应用
+const mode = ref('store')   // store=商店索引，plugin=插件专区，installed=已安装应用
 const loading = ref(false)   // 索引加载中（禁用刷新按钮）
 const indexState = reactive({ source: '', updated_at: '', error: '' })   // 索引来源（远程/本地）、更新时间、错误信息
+
+// ---- 插件专区（frp / vpn / netmap / ai-assistant 等面板插件） ----
+const plugins = ref([])             // 插件专区列表（含 installed/enabled 状态）
+const pluginsLoading = ref(false)   // 插件目录加载中
+const pluginBusy = ref('')          // 正在安装/启停/卸载的插件 id（防重复点击）
+const pluginError = ref('')         // 插件操作错误提示
+const pluginCatalogSource = ref('local')   // 插件目录来源：local=本地商店目录，其它=远程索引
+
+// 插件显示名/描述：复用应用商店的本地化读取，缺翻译回退默认中文
+function pluginName(p) {
+  const key = 'appstore.appNames.' + p.id
+  return localizedName(p, locale.value) || (te(key) ? t(key) : (p.name || ''))
+}
+function pluginDesc(p) {
+  return localizedDescription(p, locale.value) || p.description || ''
+}
+
+// 插件搜索过滤（按名称 / id / 描述）
+const filteredPlugins = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return plugins.value
+  return plugins.value.filter(p =>
+    (pluginName(p) || '').toLowerCase().includes(q)
+    || (p.id || '').toLowerCase().includes(q)
+    || (pluginDesc(p) || '').toLowerCase().includes(q)
+  )
+})
+
+async function loadPlugins() {
+  pluginsLoading.value = true
+  pluginError.value = ''
+  try {
+    const r = await pluginApi.catalog()
+    plugins.value = Array.isArray(r.plugins) ? r.plugins : []
+    pluginCatalogSource.value = r.source || 'local'
+  } catch (e) {
+    pluginError.value = e?.response?.data?.detail || e?.message || String(e)
+  } finally {
+    pluginsLoading.value = false
+  }
+}
+
+async function installPlugin(p) {
+  if (pluginBusy.value) return
+  pluginBusy.value = p.id
+  pluginError.value = ''
+  try {
+    // 本地商店目录优先 source=local（离线可用）；远程索引则用 manifest_url 拉取 plugin.yml
+    const src = String(pluginCatalogSource.value).startsWith('local') ? 'local' : (p.manifest_url || 'local')
+    await pluginApi.install({ id: p.id, source: src, panel_url: window.location.origin })
+    await loadPlugins()
+    await loadPluginModules(true)
+  } catch (e) {
+    pluginError.value = e?.response?.data?.detail || e?.message || String(e)
+  } finally {
+    pluginBusy.value = ''
+  }
+}
+
+async function togglePlugin(p) {
+  if (pluginBusy.value) return
+  pluginBusy.value = p.id
+  pluginError.value = ''
+  try {
+    if (p.enabled) await pluginApi.stop(p.id)
+    else await pluginApi.start(p.id)
+    await loadPlugins()
+    await loadPluginModules(true)
+  } catch (e) {
+    pluginError.value = e?.response?.data?.detail || e?.message || String(e)
+  } finally {
+    pluginBusy.value = ''
+  }
+}
+
+async function uninstallPlugin(p) {
+  if (pluginBusy.value) return
+  if (!confirm(t('appstore.pluginUninstallConfirm', { name: pluginName(p) }))) return
+  pluginBusy.value = p.id
+  pluginError.value = ''
+  try {
+    await pluginApi.uninstall(p.id)
+    await loadPlugins()
+    await loadPluginModules(true)
+  } catch (e) {
+    pluginError.value = e?.response?.data?.detail || e?.message || String(e)
+  } finally {
+    pluginBusy.value = ''
+  }
+}
 
 // 分类筛选 + 搜索
 const selectedCategory = ref('')       // 空 = 全部分类
@@ -254,6 +406,8 @@ async function loadIndex(refresh) {
   try {
     const r = await appStoreApi.index(refresh)
     apps.value = r.apps || []
+    if (Array.isArray(r.plugins) && r.plugins.length) plugins.value = r.plugins
+    pluginCatalogSource.value = r.source || 'local'
     indexState.source = r.source || ''
     indexState.updated_at = r.updated_at || ''
     indexState.error = r.error || ''
@@ -265,6 +419,11 @@ async function loadIndex(refresh) {
     loading.value = false
   }
 }
+
+// 切到插件专区时刷新目录（合并本机安装状态，确保状态最新）
+watch(mode, (m) => {
+  if (m === 'plugin' && !pluginsLoading.value) loadPlugins()
+})
 
 function closePopovers() { /* 预留：点击空白收起下拉 */ }
 
@@ -361,6 +520,11 @@ onMounted(async () => {
 .tag.arch { background: #eef2ff; color: #4338ca; }
 .tag.port { background: #ecfdf5; color: #047857; }
 .btn.install { flex-shrink: 0; }
+
+/* 插件专区 */
+.plugin-zone-hint { margin: 8px 12px 0; padding: 6px 10px; border-radius: 6px; background: var(--g-surface-muted); color: var(--g-text-muted); font-size: 11.5px; display: flex; align-items: center; gap: 6px; }
+.plugin-card .app-tag.plugin-kind { background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; }
+.plugin-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
 /* 免责声明弹窗 */
 .disc-modal-overlay {

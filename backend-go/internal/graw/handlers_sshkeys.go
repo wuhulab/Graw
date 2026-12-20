@@ -1,7 +1,9 @@
 package graw
 
 import (
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -23,11 +25,25 @@ import (
 var (
 	sshKeyMu     sync.Mutex
 	sshKeyIDRe   = regexp.MustCompile(`^key_[0-9a-fA-F]{6,32}$`)
-	sshKeyTypeRe = regexp.MustCompile(`^(ed25519|rsa)$`)
+	sshKeyTypeRe = regexp.MustCompile(`^(ed25519|rsa|ecdsa|ml-dsa-(?:44|65|87)(?:-ed25519)?)$`)
 	sshKeyMaxPEM = 64 * 1024
 	// 公钥行 = 算法 + base64 公钥 + 可选注释（注释可为中文/符号，但不能含控制字符）。
-	sshPubLineRe = regexp.MustCompile(`^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521))\s+[A-Za-z0-9+/=]+(?:\s+[^\x00-\x1f\x7f]*)?$`)
+	// 支持经典算法与抗量子算法（纯 ML-DSA、ML-DSA + Ed25519 复合）。
+	sshPubLineRe = regexp.MustCompile(`^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|ssh-mldsa-?(?:44|65|87)(?:-ed25519)?(?:@openssh\.com)?)\s+[A-Za-z0-9+/=]+(?:\s+[^\x00-\x1f\x7f]*)?$`)
 )
+
+// supportedSSHKeyTypes 列出支持的密钥算法（前端下拉与接口说明共用同一套名称）。
+var supportedSSHKeyTypes = []string{
+	sshKeyTypeMLDSA44Ed25519,
+	sshKeyTypeMLDSA44,
+	sshKeyTypeMLDSA65,
+	sshKeyTypeMLDSA87,
+	sshKeyTypeMLDSA65Ed25519,
+	sshKeyTypeMLDSA87Ed25519,
+	"ed25519",
+	"rsa",
+	"ecdsa",
+}
 
 func sshKeysMetaPath() string { return DataPath("sshkeys.json") }
 func sshKeysDir() string      { return DataPath("sshkeys") }
@@ -82,6 +98,18 @@ func sshKeyTypeOf(key ssh.PublicKey) string {
 		return "ed25519"
 	case "ssh-rsa":
 		return "rsa"
+	case sshAlgoMLDSA44:
+		return sshKeyTypeMLDSA44
+	case sshAlgoMLDSA65:
+		return sshKeyTypeMLDSA65
+	case sshAlgoMLDSA87:
+		return sshKeyTypeMLDSA87
+	case sshAlgoMLDSA44Ed25519:
+		return sshKeyTypeMLDSA44Ed25519
+	case sshAlgoMLDSA65Ed25519:
+		return sshKeyTypeMLDSA65Ed25519
+	case sshAlgoMLDSA87Ed25519:
+		return sshKeyTypeMLDSA87Ed25519
 	default:
 		if strings.HasPrefix(key.Type(), "ecdsa-") {
 			return "ecdsa"
@@ -92,17 +120,62 @@ func sshKeyTypeOf(key ssh.PublicKey) string {
 
 func sshPrivateDir(keyID string) string { return filepath.Join(sshKeysDir(), keyID) }
 
-func writeSSHKeyFiles(keyID string, rawKey any, pubLine string) error {
-	block, err := ssh.MarshalPrivateKey(rawKey, "")
+// sshKeyPair 封装一次生成/导入得到的密钥材料与签名器。
+type sshKeyPair struct {
+	keyType string
+	rawKey  any        // 标准算法私钥（传给 ssh.MarshalPrivateKey）；PQ 密钥为 nil，由 signer 自带序列化
+	signer  ssh.Signer // 统一用于导出公钥与 SSH 认证
+}
+
+func generateSSHKeyPair(keyType string) (*sshKeyPair, error) {
+	if isPQSSHKeyType(keyType) {
+		signer, err := generatePQSSHSigner(keyType)
+		if err != nil {
+			return nil, err
+		}
+		return &sshKeyPair{keyType: keyType, signer: signer}, nil
+	}
+	var rawKey any
+	var err error
+	switch keyType {
+	case "rsa":
+		rawKey, err = rsa.GenerateKey(rand.Reader, 3072)
+	case "ecdsa":
+		rawKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	default:
+		_, rawKey, err = ed25519.GenerateKey(rand.Reader)
+	}
 	if err != nil {
-		return err
+		return nil, err
+	}
+	signer, err := ssh.NewSignerFromKey(rawKey)
+	if err != nil {
+		return nil, err
+	}
+	return &sshKeyPair{keyType: sshKeyTypeOf(signer.PublicKey()), rawKey: rawKey, signer: signer}, nil
+}
+
+func writeSSHKeyFiles(keyID string, pair *sshKeyPair, pubLine string) error {
+	var privPEM []byte
+	if pqSigner, ok := pair.signer.(*pqSSHSigner); ok {
+		raw, err := marshalPQPrivateKey(pqSigner)
+		if err != nil {
+			return err
+		}
+		privPEM = raw
+	} else {
+		block, err := ssh.MarshalPrivateKey(pair.rawKey, "")
+		if err != nil {
+			return err
+		}
+		privPEM = pem.EncodeToMemory(block)
 	}
 	dir := sshPrivateDir(keyID)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	privPath := filepath.Join(dir, "id")
-	if err := os.WriteFile(privPath, pem.EncodeToMemory(block), 0o600); err != nil {
+	if err := os.WriteFile(privPath, privPEM, 0o600); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, "pub"), []byte(pubLine+"\n"), 0o600)
@@ -116,18 +189,34 @@ func readSSHPub(keyID string) (string, bool) {
 	return strings.TrimSpace(string(b)), true
 }
 
+// sshKeyMetaPublic 补齐展示/提示字段（是否抗量子、经典算法安全警告）。
+func sshKeyMetaPublic(k map[string]any) map[string]any {
+	keyType := str(k["key_type"])
+	out := map[string]any{
+		"id": k["id"], "name": k["name"], "key_type": keyType,
+		"comment": k["comment"], "fingerprint": k["fingerprint"],
+		"created_at":        k["created_at"],
+		"quantum_resistant": isPQSSHKeyType(keyType),
+	}
+	if isLegacySSHKeyType(keyType) {
+		out["security_warning"] = legacySSHKeyWarning
+	}
+	return out
+}
+
 func registerSSHKeyRoutes(a *App) {
 	a.Get("/api/sshkeys", adminOnly(), func(w http.ResponseWriter, r *http.Request) error {
 		data := loadSSHKeyMeta()
 		keys := []map[string]any{}
 		for _, k := range sshKeyList(data) {
-			keys = append(keys, map[string]any{
-				"id": k["id"], "name": k["name"], "key_type": k["key_type"],
-				"comment": k["comment"], "fingerprint": k["fingerprint"],
-				"created_at": k["created_at"],
-			})
+			keys = append(keys, sshKeyMetaPublic(k))
 		}
-		return WriteJSON(w, 200, map[string]any{"keys": keys})
+		return WriteJSON(w, 200, map[string]any{
+			"keys":                keys,
+			"supported_key_types": supportedSSHKeyTypes,
+			"pq_key_exchanges":    sshPQKeyExchangeAlgos,
+			"legacy_key_warning":  legacySSHKeyWarning,
+		})
 	})
 	a.Get("/api/sshkeys/nodes", adminOnly(), func(w http.ResponseWriter, r *http.Request) error {
 		store := loadNodeStore()
@@ -150,11 +239,9 @@ func registerSSHKeyRoutes(a *App) {
 		if name == "" || len(name) > 64 {
 			return NewHTTPError(400, "密钥名称不能为空且不超过 64 字符")
 		}
-		if req.KeyType == "" {
-			req.KeyType = "ed25519"
-		}
-		if !sshKeyTypeRe.MatchString(req.KeyType) {
-			return NewHTTPError(422, "密钥类型仅支持 ed25519 / rsa")
+		keyType := normalizeSSHKeyType(req.KeyType)
+		if !sshKeyTypeRe.MatchString(keyType) {
+			return NewHTTPError(422, "密钥类型仅支持 ed25519 / rsa / ecdsa / ml-dsa-44-ed25519 / ml-dsa-44 / ml-dsa-65 / ml-dsa-87")
 		}
 		comment := strings.TrimSpace(req.Comment)
 		if comment == "" {
@@ -166,33 +253,23 @@ func registerSSHKeyRoutes(a *App) {
 		if strings.ContainsAny(comment, "\r\n\x00") {
 			return NewHTTPError(400, "注释不能包含换行或控制字符")
 		}
-		var rawKey any
-		if req.KeyType == "rsa" {
-			key, err := rsa.GenerateKey(rand.Reader, 3072)
-			if err != nil {
-				return NewHTTPError(500, "密钥生成失败")
-			}
-			rawKey = key
-		} else {
-			_, key, err := ed25519.GenerateKey(rand.Reader)
-			if err != nil {
-				return NewHTTPError(500, "密钥生成失败")
-			}
-			rawKey = key
-		}
-		signer, err := ssh.NewSignerFromKey(rawKey)
+		pair, err := generateSSHKeyPair(keyType)
 		if err != nil {
 			return NewHTTPError(500, "密钥生成失败")
 		}
-		pubLine := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey()))) + " " + comment
+		pubLine := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pair.signer.PublicKey()))) + " " + comment
 		keyID := "key_" + randomHex(10)
-		if err := writeSSHKeyFiles(keyID, rawKey, pubLine); err != nil {
+		if err := writeSSHKeyFiles(keyID, pair, pubLine); err != nil {
 			return NewHTTPError(500, "密钥文件写入失败")
 		}
 		meta := map[string]any{
-			"id": keyID, "name": name, "key_type": sshKeyTypeOf(signer.PublicKey()),
+			"id": keyID, "name": name, "key_type": pair.keyType,
 			"comment": comment, "fingerprint": sshFingerprint(pubLine),
-			"created_at": time.Now().Format("2006-01-02T15:04:05"),
+			"created_at":        time.Now().Format("2006-01-02T15:04:05"),
+			"quantum_resistant": isPQSSHKeyType(pair.keyType),
+		}
+		if isLegacySSHKeyType(pair.keyType) {
+			meta["security_warning"] = legacySSHKeyWarning
 		}
 		data := loadSSHKeyMeta()
 		data["keys"] = append(sshKeyList(data), meta)
@@ -215,6 +292,7 @@ func registerSSHKeyRoutes(a *App) {
 		if name == "" || len(name) > 64 || pemText == "" || len(pemText) > sshKeyMaxPEM {
 			return NewHTTPError(400, "名称或私钥长度非法")
 		}
+		var pair *sshKeyPair
 		var rawKey any
 		var err error
 		if req.Passphrase != "" {
@@ -223,21 +301,32 @@ func registerSSHKeyRoutes(a *App) {
 			rawKey, err = ssh.ParseRawPrivateKey([]byte(pemText))
 		}
 		if err != nil {
-			return NewHTTPError(400, "私钥解析失败: "+err.Error())
+			// 标准 SSH 私钥解析失败时，再尝试面板自定义的抗量子私钥 PEM。
+			if pqSigner, pqErr := parsePQPrivateKey([]byte(pemText), req.Passphrase); pqErr == nil {
+				pair = &sshKeyPair{keyType: pqSigner.store.KeyType, signer: pqSigner}
+			} else {
+				return NewHTTPError(400, "私钥解析失败: "+err.Error())
+			}
+		} else {
+			signer, serr := ssh.NewSignerFromKey(rawKey)
+			if serr != nil {
+				return NewHTTPError(400, "私钥解析失败")
+			}
+			pair = &sshKeyPair{keyType: sshKeyTypeOf(signer.PublicKey()), rawKey: rawKey, signer: signer}
 		}
-		signer, err := ssh.NewSignerFromKey(rawKey)
-		if err != nil {
-			return NewHTTPError(400, "私钥解析失败")
-		}
-		pubLine := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
+		pubLine := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pair.signer.PublicKey())))
 		keyID := "key_" + randomHex(10)
-		if err := writeSSHKeyFiles(keyID, rawKey, pubLine); err != nil {
+		if err := writeSSHKeyFiles(keyID, pair, pubLine); err != nil {
 			return NewHTTPError(500, "密钥文件写入失败")
 		}
 		meta := map[string]any{
-			"id": keyID, "name": name, "key_type": sshKeyTypeOf(signer.PublicKey()),
+			"id": keyID, "name": name, "key_type": pair.keyType,
 			"comment": "", "fingerprint": sshFingerprint(pubLine),
-			"created_at": time.Now().Format("2006-01-02T15:04:05"),
+			"created_at":        time.Now().Format("2006-01-02T15:04:05"),
+			"quantum_resistant": isPQSSHKeyType(pair.keyType),
+		}
+		if isLegacySSHKeyType(pair.keyType) {
+			meta["security_warning"] = legacySSHKeyWarning
 		}
 		data := loadSSHKeyMeta()
 		data["keys"] = append(sshKeyList(data), meta)

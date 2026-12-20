@@ -59,7 +59,14 @@
         <tbody>
           <tr v-for="k in keys" :key="k.id">
             <td>{{ k.name }}</td>
-            <td><span class="tag">{{ typeLabel(k.key_type) }}</span></td>
+            <td>
+              <span class="tag">{{ typeLabel(k.key_type) }}</span>
+              <span
+                v-if="isLegacyType(k.key_type)"
+                class="tag danger-tag"
+                title="此算法不可安全，建议不要使用"
+              >不安全</span>
+            </td>
             <td class="ui-mono">{{ k.fingerprint }}</td>
             <td class="ui-mono" :title="k.comment">{{ k.comment || '—' }}</td>
             <td class="ui-mono">{{ fmtTime(k.created_at) }}</td>
@@ -131,7 +138,21 @@ const publicKey = ref('')         // 公钥内容（authorized_keys 格式）
 const pubFingerprint = ref('')    // 公钥指纹，用于人工核验
 
 // --- 把后端密钥类型码翻译成界面显示名（未收录的类型原样展示） ---
-const typeLabel = (t) => ({ ed25519: 'Ed25519', rsa: 'RSA', ecdsa: 'ECDSA', unknown: '未知' }[t] || t)
+const typeLabel = (t) => ({
+  ed25519: 'Ed25519',
+  rsa: 'RSA',
+  ecdsa: 'ECDSA',
+  'ml-dsa-44': 'ML-DSA-44',
+  'ml-dsa-65': 'ML-DSA-65',
+  'ml-dsa-87': 'ML-DSA-87',
+  'ml-dsa-44-ed25519': 'ML-DSA-44 + Ed25519',
+  'ml-dsa-65-ed25519': 'ML-DSA-65 + Ed25519',
+  'ml-dsa-87-ed25519': 'ML-DSA-87 + Ed25519',
+  unknown: '未知'
+}[t] || t)
+
+// 经典算法不具备抗量子能力，列表中标注「不安全」并附带警告文案
+const isLegacyType = (t) => ['ed25519', 'rsa', 'ecdsa'].includes(t)
 
 // --- 时间格式化：ISO 时间串 → yyyy-MM-dd HH:mm（非法值原样返回） ---
 function fmtTime(iso) {
@@ -213,6 +234,7 @@ onMounted(loadAll)   // 窗口一打开就拉一次密钥列表
 .sshkeys-window { padding: 0; display: flex; flex-direction: column; gap: 10px; height: 100%; overflow: hidden; } /* 内嵌聚合窗口：外边距由父容器提供 */
 .mono { font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; font-size: 12px; }
 .tag { background: #eef2ff; color: #4338ca; border-radius: 4px; padding: 2px 6px; font-size: 11px; }
+.danger-tag { background: #fef2f2; color: #b91c1c; margin-left: 4px; }
 .actions-cell { white-space: nowrap; }
 .danger-text { color: #dc2626; }
 .pub-box { resize: none; background: var(--g-surface-muted); }

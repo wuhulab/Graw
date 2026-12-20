@@ -298,7 +298,7 @@ const MENU_GROUPS = [
   { key: 'security', titleKey: 'panel.menu.security', items: ['shunxprotection', 'apikeys', 'sessions'] },
   { key: 'task', titleKey: 'panel.menu.task', items: ['tasks', 'batch', 'sync', 'report'] },
   { key: 'store', titleKey: 'panel.menu.store', items: ['appstore'] },
-  { key: 'system', titleKey: 'panel.menu.system', items: ['logs', 'disks', 'phpversions', 'terminal', 'foxcode', 'rollback', 'ai', 'uisettings', 'settings', 'users', 'changepwd'] },
+  { key: 'system', titleKey: 'panel.menu.system', items: ['logs', 'disks', 'phpversions', 'terminal', 'foxcode', 'opsassistant', 'rollback', 'ai', 'uisettings', 'settings', 'users', 'changepwd'] },
 ]
 
 // 不在桌面 shortcuts 里的内部门栏入口（对应 App.vue openWindow 的 extras key）

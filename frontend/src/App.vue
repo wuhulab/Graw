@@ -299,7 +299,7 @@ import {
   NetmapWindow, ImageScanWindow, SlowQueryWindow, FtpUsersWindow,
   VpnWindow,
   PhpVersionsWindow, SessionsWindow, NodeOverviewWindow,
-  AiWindow, VmWindow, ApiKeyWindow, SyncWindow,
+  AiWindow, VmWindow, ApiKeyWindow, SyncWindow, OpsAssistantWindow,
   preloadWindows,   // 空闲预加载：桌面模式下分批预取全部窗口 chunk（打开即渲染）
 } from './components/windows/lazyWindows.js'
 import ShunXSetup from './components/ShunXSetup.vue'
@@ -311,6 +311,7 @@ import ErrorLogPanel from './components/ErrorLogPanel.vue'
 import Login from './views/Login.vue'
 import { shunxApi, systemApi } from './api'
 import { auth, clearAuth, isAdmin, isFullAdmin, hasPerm } from './store/auth'
+import { loadPluginModules, isPluginModuleEnabled, resetPluginModules } from './store/plugins'
 import { panelSecurity, loadPanelSecurity } from './store/panelSecurity'   // 面板水印 / 标签页锁
 import { uiState, loadUi, loadUiEffective } from './store/ui'
 import { settings } from './store/settings'
@@ -416,6 +417,8 @@ function onLoggedIn() {
   checkInstallCheck()
   // 初次安装：完成默认管理员改密后，强制选择主题与界面形态
   checkFirstRunSetup()
+  // 拉取已启用的面板插件模块（决定 frp/vpn/netmap/ai 等入口是否展示）
+  loadPluginModules(true)
 }
 
 // --- 桌面快捷方式清单：key/图标/窗口组件/尺寸/权限/远端能力 ---
@@ -430,7 +433,8 @@ const shortcuts = ref([
   // { key: 'cron', label: '计划任务', titleKey: 'app.shortcut.cron', icon: markRaw(Clock), component: markRaw(CronWindow), w: 800, h: 520, adminOnly: true, perm: 'cron', remoteCap: 'local' },
   // 防火墙已合并进「ShunX保护机制」应用，桌面不再单独保留
   // { key: 'firewall', label: '防火墙', titleKey: 'app.shortcut.firewall', icon: markRaw(Shield), component: markRaw(FirewallWindow), w: 800, h: 540, adminOnly: true, perm: 'firewall' },
-  { key: 'frp', label: 'Frp内网穿透', titleKey: 'app.shortcut.frp', icon: markRaw(Radio), component: markRaw(FrpWindow), w: 900, h: 600, adminOnly: true, perm: 'frp', remoteCap: 'local' },
+  // 以下四个模块已拆分为应用商店「插件专区」的面板插件：plugin 字段对应后端模块门控 key
+  { key: 'frp', label: 'Frp内网穿透', titleKey: 'app.shortcut.frp', icon: markRaw(Radio), component: markRaw(FrpWindow), w: 900, h: 600, adminOnly: true, perm: 'frp', plugin: 'frp', remoteCap: 'local' },
   // SSL 已合并进「网站」应用的 SSL证书 标签页，桌面不再单独保留
   // { key: 'ssl', label: 'SSL', titleKey: 'app.shortcut.ssl', icon: markRaw(Lock), component: markRaw(SSLWindow), w: 820, h: 520, adminOnly: true, perm: 'sites', remoteCap: 'local' },
   { key: 'logs', label: '日志', titleKey: 'app.shortcut.logs', icon: markRaw(ScrollText), component: markRaw(LogsWindow), w: 900, h: 560, adminOnly: true, perm: 'logs' },
@@ -501,7 +505,9 @@ const shortcuts = ref([
   // /api/nodes 属面板自身安全边界（节点凭据），故要求完整管理员
   { key: 'nodeoverview', label: '节点总览', titleKey: 'app.shortcut.nodeoverview', icon: markRaw(Gauge), component: markRaw(NodeOverviewWindow), w: 1060, h: 660, adminOnly: true, fullAdminOnly: true },
   // P2：AI / 虚拟机 / API Key / 资源同步
-  { key: 'ai', label: 'AI 助手', titleKey: 'app.shortcut.ai', icon: markRaw(Sparkles), component: markRaw(AiWindow), w: 960, h: 620, adminOnly: true, perm: 'ai' },
+  { key: 'ai', label: 'AI 助手', titleKey: 'app.shortcut.ai', icon: markRaw(Sparkles), component: markRaw(AiWindow), w: 960, h: 620, adminOnly: true, perm: 'ai', plugin: 'ai' },
+  // 简单运维助手：只能调用终端（run_terminal）的极简 AI 助手
+  { key: 'opsassistant', label: '运维助手', titleKey: 'app.shortcut.opsassistant', icon: markRaw(Wrench), component: markRaw(OpsAssistantWindow), w: 960, h: 660, adminOnly: true, perm: 'terminal' },
   { key: 'vms', label: '虚拟机', titleKey: 'app.shortcut.vms', icon: markRaw(Server), component: markRaw(VmWindow), w: 1000, h: 600, adminOnly: true, perm: 'vms' },
   { key: 'apikeys', label: 'API Key', titleKey: 'app.shortcut.apikeys', icon: markRaw(KeyRound), component: markRaw(ApiKeyWindow), w: 920, h: 560, adminOnly: true, fullAdminOnly: true },
   { key: 'sync', label: '资源同步', titleKey: 'app.shortcut.sync', icon: markRaw(Share2), component: markRaw(SyncWindow), w: 1000, h: 640, adminOnly: true, perm: 'sync' },
@@ -510,9 +516,9 @@ const shortcuts = ref([
   // 巡检报告：每日/手动生成系统健康汇总并推送（管理员）
   { key: 'report', label: '巡检报告', titleKey: 'app.shortcut.report', icon: markRaw(BarChart3), component: markRaw(ReportWindow), w: 960, h: 600, adminOnly: true, perm: 'report' },
   // VPN 转发策略：Clash 兼容订阅生成 + 核心托管（管理员，面板所在主机执行）
-  { key: 'vpn', label: 'VPN转发策略', titleKey: 'app.shortcut.vpn', icon: markRaw(Network), component: markRaw(VpnWindow), w: 1000, h: 680, adminOnly: true, perm: 'vpn' },
+  { key: 'vpn', label: 'VPN转发策略', titleKey: 'app.shortcut.vpn', icon: markRaw(Network), component: markRaw(VpnWindow), w: 1000, h: 680, adminOnly: true, perm: 'vpn', plugin: 'vpn' },
   // 内网映射：当前节点的内网 HTTP 服务反代访问（数据随节点走，远端经 Agent 代理）
-  { key: 'netmap', label: '内网映射', titleKey: 'app.shortcut.netmap', icon: markRaw(Network), component: markRaw(NetmapWindow), w: 900, h: 600, adminOnly: true, perm: 'netmap', remoteCap: 'local' },
+  { key: 'netmap', label: '内网映射', titleKey: 'app.shortcut.netmap', icon: markRaw(Network), component: markRaw(NetmapWindow), w: 900, h: 600, adminOnly: true, perm: 'netmap', plugin: 'netmap', remoteCap: 'local' },
   // 镜像漏洞扫描：本地 advisory 比对（管理员）
   { key: 'imgsafety', label: '镜像扫描', titleKey: 'app.shortcut.imgsafety', icon: markRaw(ShieldCheck), component: markRaw(ImageScanWindow), w: 980, h: 600, adminOnly: true, perm: 'docker' },
   // MySQL 慢查询分析：慢日志 TOP N 与建议（管理员）
@@ -555,6 +561,8 @@ function showPermNotice() {
 const visibleShortcuts = computed(() => shortcuts.value
   .filter(s =>
     canAccess(s) &&
+    // 面板插件化模块：未安装/未启用对应插件时不展示入口（安装后由插件专区即时刷新）
+    !(s.plugin && !isPluginModuleEnabled(s.plugin)) &&
     !(s.key === 'foxcode' && settings.hideFoxcode) &&
     !desktopPrefs.hiddenKeys.includes(s.key) &&
     !(isCurrentHostRemote.value && !currentHostAgentReady.value && s.remoteCap === 'local')
@@ -616,7 +624,10 @@ function togglePinSc(pin) {
 const pinnedShortcuts = computed(() => {
   const byKey = {}
   shortcuts.value.forEach(s => { byKey[s.key] = s })
-  return desktopPrefs.pinnedKeys.map(k => byKey[k]).filter(Boolean)
+  return desktopPrefs.pinnedKeys
+    .map(k => byKey[k])
+    // 固定入口同样遵循面板插件门控：插件未安装/未启用时不在任务栏展示
+    .filter(s => s && (!s.plugin || isPluginModuleEnabled(s.plugin)))
 })
 
 // 固定应用是否已有窗口打开（任务栏高亮提示）
@@ -1155,6 +1166,11 @@ function openWindow(key, extraProps, opts) {
   // 侧边栏、Ctrl+K 搜索、面板模式事件透传）；后端 require_perm 仍会返回 403 兜底。
   if (!allowsPerm(def.perm)) {
     showPermNotice()
+    return
+  }
+  // 面板插件门控：模块已拆分为插件，未安装/未启用时提示去应用商店「插件专区」安装
+  if (def.plugin && !isPluginModuleEnabled(def.plugin)) {
+    alert(t('plugins.notInstalledHint'))
     return
   }
   // Star 解锁守卫：未点亮 Star 时，高级业务模块不打开窗口，改为弹出引导弹窗。
@@ -2471,6 +2487,8 @@ onMounted(() => {
     startRealtime()
     checkShunxRequired()
     checkFirstRunSetup()
+    // 已登录刷新：同步已启用的面板插件模块（决定插件化功能入口是否展示）
+    loadPluginModules(true)
     // 已登录态（如页面刷新）也重新检测安装环境，确保缺失时弹窗提醒
     checkInstallCheck()
     // 加载当前账号生效的动态壁纸 / 环形图（「仅用于这个账号」优先）
@@ -2511,10 +2529,12 @@ watch(loggedIn, (v) => {
     startRealtime()
     loadUiEffective().catch(() => {})
     loadPanelSecurity().catch(() => {})
+    loadPluginModules(true)
     // 登录成功（含切号后重新登录）：同样在数据就绪后启动空闲预加载
     maybePreloadWindows()
   } else {
     stopRealtime()
+    resetPluginModules()
   }
 })
 // 刷新页面时 token 已存在，watch 不会触发，这里补一次水印/标签页锁加载。

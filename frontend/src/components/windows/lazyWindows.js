@@ -68,6 +68,7 @@ export const NodeOverviewWindow = lazy(() => import('./NodeOverviewWindow.vue'))
 export const ReportWindow = lazy(() => import('./ReportWindow.vue'))
 // ---------------- P2：AI / 虚拟机 / API Key / 资源同步 ----------------
 export const AiWindow = lazy(() => import('./AiWindow.vue'))
+export const OpsAssistantWindow = lazy(() => import('./OpsAssistantWindow.vue'))
 export const VmWindow = lazy(() => import('./VmWindow.vue'))
 export const ApiKeyWindow = lazy(() => import('./ApiKeyWindow.vue'))
 export const SyncWindow = lazy(() => import('./SyncWindow.vue'))

@@ -957,10 +957,30 @@ export function formatSpeed(bytesPerSec) {
   return formatBytes(bytesPerSec) + '/s'
 }
 
-// 应用接口开放协议（GPOP）：插件功能总开关（设置界面使用）
+// 应用接口开放协议（GPOP）：插件功能总开关、插件专区与管理
 export const pluginApi = {
   // 读取插件功能总开关状态
   settings: () => api.get('/plugins/settings').then(r => r.data),
   // 写入插件功能总开关（需要重启面板完全生效）
-  saveSettings: (enabled) => api.put('/plugins/settings', { enabled }).then(r => r.data)
+  saveSettings: (enabled) => api.put('/plugins/settings', { enabled }).then(r => r.data),
+  // 当前已启用的面板插件模块（登录即可读取，前端据此门控功能入口）
+  enabled: () => api.get('/plugins/enabled').then(r => r.data),
+  // 插件专区目录（商店索引 plugins + 本机安装状态）
+  catalog: () => api.get('/plugins/catalog').then(r => r.data),
+  // 已安装插件列表（管理员）
+  list: () => api.get('/plugins').then(r => r.data),
+  // 安装插件（app 插件走 compose；panel 插件只登记注册表）
+  install: (body) => api.post('/plugins/install', body, { timeout: 1800000 }).then(r => r.data),
+  // 面板插件启停 / 卸载 / 重启
+  start: (id) => api.post(`/plugins/${encodeURIComponent(id)}/start`).then(r => r.data),
+  stop: (id) => api.post(`/plugins/${encodeURIComponent(id)}/stop`).then(r => r.data),
+  restart: (id) => api.post(`/plugins/${encodeURIComponent(id)}/restart`).then(r => r.data),
+  uninstall: (id) => api.post(`/plugins/${encodeURIComponent(id)}/uninstall`).then(r => r.data),
+}
+
+// 简单运维助手：只允许调用终端（run_terminal）的 AI 助手
+export const opsAssistantApi = {
+  config: () => api.get('/opsassistant/config').then(r => r.data),
+  saveConfig: (body) => api.put('/opsassistant/config', body).then(r => r.data),
+  chat: (body) => api.post('/opsassistant/chat', body, { timeout: 300000 }).then(r => r.data),
 }

@@ -279,6 +279,9 @@
             <input v-if="form.auth === 'password'" v-model="form.password" type="password" :placeholder="$t('nodes.passwordPlaceholder')" spellcheck="false" />
             <input v-else v-model="form.key_path" :placeholder="$t('nodes.keyPathPlaceholder')" spellcheck="false" />
             <div style="font-size:11px;color:var(--g-text-muted);">{{ form.auth === 'password' ? $t('nodes.passwordHint') : $t('nodes.keyHint') }}</div>
+            <div style="font-size:11px;color:var(--g-text-muted);line-height:1.6;">
+              SSH 连接已强制启用抗量子混合密钥交换（mlkem768x25519-sha256 / sntrup761x25519-sha512 等）；建议在「SSH 密钥」中生成 ML-DSA-44 + Ed25519 抗量子密钥。
+            </div>
 
             <!-- Agent 配置（子节点 API）：让主面板能经 SSH 隧道回调子节点 Graw -->
             <div style="border-top:1px dashed var(--g-border); margin:6px 0 8px; padding-top:10px;">

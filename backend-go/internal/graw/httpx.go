@@ -108,6 +108,7 @@ func NewApp() *App {
 	registerPanelSecurityRoutes(a)
 	registerAPIKeyRoutes(a)
 	registerAIRoutes(a)
+	registerOpsAssistantRoutes(a)
 	registerVMRoutes(a)
 	registerSyncRoutes(a)
 	a.registerStatic()
@@ -223,6 +224,14 @@ func (a *App) route(method, pattern string, lv routeLevel, fn handlerFn) {
 			}
 			// 注入已鉴权用户，供 CurrentUser 与审计日志使用。
 			r = r.WithContext(context.WithValue(r.Context(), ctxKeyUser{}, u))
+		}
+		// 插件化模块门控：frp / vpn / netmap / ai 已从内核拆分为应用商店「插件专区」插件，
+		// 未安装或未启用对应插件时路由不可用（鉴权在前，避免向未登录者暴露功能状态）。
+		if len(lv.perm) > 0 {
+			if module, blocked := pluginBlockedModule(lv.perm); blocked {
+				writeErr(w, NewHTTPError(404, "模块「"+module+"」已拆分为插件，请先在应用商店「插件专区」安装并启用对应插件"))
+				return
+			}
 		}
 		// 业务错误统一映射为 JSON，避免每个 handler 重复写响应。
 		if err := fn(w, r); err != nil {

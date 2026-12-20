@@ -10,6 +10,7 @@
     <div v-if="error" class="error-box">{{ error }}</div>
 
     <p class="hint-text">将「{{ sshKey?.name }}」的公钥追加到目标节点 ~/.ssh/authorized_keys（幂等，已存在则跳过）。</p>
+    <p v-if="isLegacyKey" class="legacy-warning">此算法不可安全，建议不要使用</p>
 
     <label class="ui-field">
       <span class="ui-label">目标节点</span>
@@ -30,7 +31,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { sshkeysApi } from '../../api'
 import { bumpForm } from '../../store/formBus'
 
@@ -44,6 +45,7 @@ const busy = ref(false)
 const error = ref('')
 const node = ref('')       // 选中的目标节点 id
 const nodes = ref([])      // 可部署的节点列表（含本机与 SSH 节点）
+const isLegacyKey = computed(() => ['ed25519', 'rsa', 'ecdsa'].includes(props.sshKey?.key_type))
 
 // --- 打开即拉取节点列表 ---
 async function loadNodes() {
@@ -78,4 +80,5 @@ onMounted(loadNodes)
 .deploy-key-window { padding: 14px; }
 .hint-text { font-size: 12.5px; color: var(--g-text-muted); margin-bottom: 12px; line-height: 1.6; }
 .error-box { color: #b91c1c; font-size: 12.5px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; word-break: break-all; }
+.legacy-warning { color: #b45309; font-size: 12.5px; font-weight: 600; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
 </style>

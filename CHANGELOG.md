@@ -8,6 +8,12 @@
 ## [Unreleased]
 
 ### Added
+- **frp / VPN / 内网映射 / AI 助手拆分为插件 + 应用商店「插件专区」**：
+  - `Graw-app-store/plugins/` 新增 `frp`、`vpn`、`netmap`、`ai-assistant` 四个 `kind: panel` 面板插件清单（`plugin.yml` + 图标 + 英文翻译），`generate_index.py` 同步扫描 `plugins/` 并在 `index.json` 输出 `plugins` 与 `store.plugin_count`
+  - 面板后端扩展 GPOP：清单支持 `kind: panel` / `module`，面板插件不启动容器、安装只登记 `data/plugins.json`；新增 `GET /api/plugins/enabled`（登录可读，前端门控入口）与 `GET /api/plugins/catalog`（插件专区目录，合并安装状态）；`/api/appstore/index` 返回 `plugins`，`/api/appstore/icons/{id}` 兼容插件图标，`appStoreDir()` 向上查找 `Graw-app-store/`
+  - 未安装/未启用对应插件时，`frp` / `vpn` / `netmap` / `ai` 路由返回 404 提示，前端桌面/侧边栏/搜索隐藏入口；安装/启停/卸载后入口与路由即时生效（卸载面板插件会停止 frp/vpn 托管进程）
+  - 应用商店窗口新增「插件专区」页签：浏览插件、安装、启停、卸载；`store/plugins.js` 统一管理已启用模块
+- **简单运维助手（只调用终端）**：新增 `/api/opsassistant/config` 与 `/api/opsassistant/chat`（`PERM("terminal")`），模型只能调用唯一工具 `run_terminal`，经 `HostShell` 在当前节点执行命令（拦截 `rm -rf /`、`mkfs`、`dd` 写块设备、关机等危险命令并写审计）；前端新增「运维助手」窗口（桌面 / 面板侧边栏入口），展示命令执行轨迹与输出，配置保存于 `data/opsassistant.json`
 - **右侧「工具」书签 + 多持久终端**：登录后屏幕右缘出现竖排「工具」书签，点开是可拖动 / 可收回的浮窗；「+」里按节点（本机 / SSH 子节点）创建任意多个持久化终端，标签切换只断开 WebSocket、后端 shell 继续跑，直到点标签「×」显式结束。后端新增 `sid` 会话键（`<节点>|shell|sid|<sid>`）支持同一节点并存多个常驻会话，`DELETE /api/terminal/persist` 支持按 `sid` 单独关闭，Agent 子节点的创建 / 关闭经隧道转发 `sid`；同时修正持久会话控制帧的 JSON 字段顺序（`{"type":"persist",...}`），避免控制帧被当成 shell 输出画进终端
 - **「工具」浮窗新增文件管理**：「+」菜单先选工具类型（终端 / 文件管理）再选节点；文件管理标签固定绑定所选节点（请求显式带 `X-Graw-Node`），支持目录浏览 / 上级 / 路径直达 / 上传 / 下载，目录随标签持久化、切回自动恢复。标签图标改为终端 / 文件夹图标（终端图标用绿 / 黄表示连接状态），不再使用圆点
 - **Go 后端补齐 Python 旧版缺失能力**：

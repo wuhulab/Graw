@@ -42,9 +42,30 @@ var validRestartPolicies = map[string]bool{
 	"no": true, "always": true, "unless-stopped": true, "on-failure": true,
 }
 
+// appStoreDir 定位本地应用商店目录（开发模式优先本地索引）。
+// 目录名兼容 Graw-app-store（当前仓库）与历史 app-store；从当前工作目录逐级向上查找，
+// 这样在 backend-go/、backend-go/internal/graw/ 等子目录运行/测试时也能找到仓库根目录。
 func appStoreDir() string {
 	if v := strings.TrimSpace(os.Getenv("GRAW_APP_STORE_DIR")); v != "" {
 		return v
+	}
+	names := []string{"Graw-app-store", "app-store"}
+	dir, err := os.Getwd()
+	if err == nil {
+		for depth := 0; depth < 6 && dir != ""; depth++ {
+			for _, name := range names {
+				p := filepath.Join(dir, name)
+				if IsDir(p) {
+					abs, _ := filepath.Abs(p)
+					return abs
+				}
+			}
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+			dir = parent
+		}
 	}
 	for _, p := range []string{filepath.Join("..", "app-store"), "app-store"} {
 		if IsDir(p) {
@@ -1137,10 +1158,16 @@ func registerAppStoreRoutes(a *App) {
 		for _, app := range apps {
 			app["icon"] = "/api/appstore/icons/" + str(app["id"])
 		}
+		// 插件专区：与 apps 同级返回，安装状态由插件注册表合并（前端插件页签使用）。
+		plugins := pluginList(data)
+		for _, p := range plugins {
+			p["icon"] = "/api/appstore/icons/" + str(p["id"])
+		}
+		plugins = mergePluginInstalled(plugins)
 		store := mapOf(data["store"])
 		return WriteJSON(w, 200, map[string]any{
 			"source": source, "error": errText, "updated_at": store["updated_at"],
-			"store": store, "apps": apps,
+			"store": store, "apps": apps, "plugins": plugins,
 		})
 	})
 	a.Get("/api/appstore/icons/{app_id}", public(), func(w http.ResponseWriter, r *http.Request) error {
@@ -1152,14 +1179,17 @@ func registerAppStoreRoutes(a *App) {
 		if dir == "" {
 			return NewHTTPError(404, "图标不存在: "+id)
 		}
-		for _, item := range []struct{ name, mime string }{
-			{"icon.png", "image/png"}, {"icon.svg", "image/svg+xml"},
-		} {
-			p := filepath.Join(dir, "apps", id, item.name)
-			if Exists(p) {
-				w.Header().Set("Content-Type", item.mime)
-				http.ServeFile(w, r, p)
-				return nil
+		// 应用与插件共用图标路由：先找 apps/<id>/icon.*，再找 plugins/<id>/icon.*。
+		for _, sub := range []string{"apps", "plugins"} {
+			for _, item := range []struct{ name, mime string }{
+				{"icon.png", "image/png"}, {"icon.svg", "image/svg+xml"},
+			} {
+				p := filepath.Join(dir, sub, id, item.name)
+				if Exists(p) {
+					w.Header().Set("Content-Type", item.mime)
+					http.ServeFile(w, r, p)
+					return nil
+				}
 			}
 		}
 		return NewHTTPError(404, "图标不存在: "+id)

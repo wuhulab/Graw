@@ -1,18 +1,19 @@
 module graw-go
 
-go 1.23
+go 1.24.0
 
 require (
 	github.com/UserExistsError/conpty v0.1.4
+	github.com/cloudflare/circl v1.6.3
 	github.com/creack/pty v1.1.21
 	github.com/go-sql-driver/mysql v1.8.1
 	github.com/golang-jwt/jwt/v5 v5.2.2
 	github.com/gorilla/websocket v1.5.3
 	github.com/lib/pq v1.10.9
 	github.com/shirou/gopsutil/v4 v4.25.1
-	golang.org/x/crypto v0.31.0
-	golang.org/x/sys v0.28.0
-	golang.org/x/term v0.27.0
+	golang.org/x/crypto v0.48.0
+	golang.org/x/sys v0.41.0
+	golang.org/x/term v0.40.0
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.34.1
 )

@@ -35,6 +35,68 @@ var (
 	pluginCaps      = []string{"panel_info", "notify", "audit", "config"}
 )
 
+// 面板插件（kind=panel）的模块白名单：这些能力已从内核拆分为按需安装的插件。
+// 插件记录里 module 字段命中这里时，安装/启用后对应模块的路由与前端入口才会生效。
+var pluginPanelModules = map[string]bool{
+	"frp": true, "vpn": true, "netmap": true, "ai": true,
+}
+
+func pluginKindOf(rec map[string]any) string {
+	if rec == nil {
+		return "app"
+	}
+	if k := strings.TrimSpace(str(rec["kind"])); k == "panel" {
+		return "panel"
+	}
+	return "app"
+}
+
+// pluginModuleActive 判断某个面板插件模块是否已安装且启用。
+// 总开关关闭时所有面板插件一律视为未启用（与「关闭插件后不加载插件代码」一致）。
+func pluginModuleActive(module string) bool {
+	if !pluginPanelModules[module] || !pluginFeatureEnabled() {
+		return false
+	}
+	for _, rec := range pluginRecords(loadPluginStore()) {
+		if pluginKindOf(rec) == "panel" && str(rec["module"]) == module && boolOf(rec["enabled"]) {
+			return true
+		}
+	}
+	return false
+}
+
+// pluginEnabledModules 返回当前已启用的面板插件模块 key 列表（按字母序）。
+func pluginEnabledModules() []string {
+	out := []string{}
+	if !pluginFeatureEnabled() {
+		return out
+	}
+	seen := map[string]bool{}
+	for _, rec := range pluginRecords(loadPluginStore()) {
+		if pluginKindOf(rec) != "panel" || !boolOf(rec["enabled"]) {
+			continue
+		}
+		m := str(rec["module"])
+		if pluginPanelModules[m] && !seen[m] {
+			seen[m] = true
+			out = append(out, m)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// pluginBlockedModule 检查路由声明的模块权限中是否有「已拆分为插件但尚未安装/启用」的模块。
+// 返回被拦截的模块 key，供 route() 统一返回可读提示。
+func pluginBlockedModule(modules []string) (string, bool) {
+	for _, m := range modules {
+		if pluginPanelModules[m] && !pluginModuleActive(m) {
+			return m, true
+		}
+	}
+	return "", false
+}
+
 func pluginCapabilityKnown(c string) bool {
 	for _, cap := range pluginCaps {
 		if cap == c {
@@ -154,6 +216,10 @@ func pluginPublic(rec map[string]any) map[string]any {
 		}
 		out[k] = v
 	}
+	// 兼容旧记录：缺省 kind 视为 app 插件。
+	if _, ok := out["kind"]; !ok {
+		out["kind"] = "app"
+	}
 	manifest := mapOf(rec["manifest"])
 	if env, ok := manifest["env"]; ok {
 		out["env"] = env
@@ -212,6 +278,38 @@ func validatePluginManifest(raw map[string]any) (map[string]any, error) {
 	}
 	if composeURL := strings.TrimSpace(str(raw["compose_url"])); strings.HasPrefix(composeURL, "http://") || strings.HasPrefix(composeURL, "https://") {
 		manifest["compose_url"] = cropText(composeURL, 2048)
+	}
+	// 插件类型：app（默认，Docker Compose 应用）或 panel（面板内置能力插件）。
+	kind := strings.TrimSpace(str(raw["kind"]))
+	if kind == "" {
+		kind = "app"
+	}
+	if kind != "app" && kind != "panel" {
+		return nil, NewHTTPError(400, "kind 仅支持 app / panel")
+	}
+	manifest["kind"] = kind
+	if kind == "panel" {
+		module := strings.TrimSpace(str(raw["module"]))
+		if !pluginPanelModules[module] {
+			return nil, NewHTTPError(400, "panel 插件缺少合法的 module 字段（可选："+strings.Join([]string{"frp", "vpn", "netmap", "ai"}, "/")+"）")
+		}
+		manifest["module"] = module
+	}
+	if tagsRaw, ok := raw["tags"]; ok {
+		if arr, ok := tagsRaw.([]any); ok {
+			tags := []any{}
+			for _, t := range arr {
+				if s := strings.TrimSpace(str(t)); s != "" && len(s) <= 64 {
+					tags = append(tags, s)
+				}
+			}
+			if len(tags) > 0 {
+				manifest["tags"] = tags
+			}
+		}
+	}
+	if icon := strings.TrimSpace(str(raw["icon"])); icon != "" && len(icon) <= 128 {
+		manifest["icon"] = cropText(icon, 128)
 	}
 	caps := []any{}
 	if rawCaps, ok := raw["capabilities"]; ok && rawCaps != nil {
@@ -424,6 +522,167 @@ func openPluginFirewallPort(port int, pluginID string) {
 	_ = saveFirewall(data)
 }
 
+// installPanelPlugin 安装/启用一个面板内置能力插件（kind=panel）。
+// 不创建容器、不写 compose，只登记注册表；模块路由与前端入口由注册表状态门控。
+func installPanelPlugin(pid string, manifest map[string]any, req pluginInstallRequest) (map[string]any, error) {
+	module := str(manifest["module"])
+	if !pluginPanelModules[module] {
+		return nil, NewHTTPError(400, "panel 插件缺少合法的 module 字段")
+	}
+	panelURL := strings.TrimRight(strings.TrimSpace(req.PanelURL), "/")
+	if panelURL != "" && !strings.HasPrefix(panelURL, "http://") && !strings.HasPrefix(panelURL, "https://") {
+		return nil, NewHTTPError(400, "panel_url 必须是 http/https 地址")
+	}
+	token, err := randomTokenURLSafe()
+	if err != nil {
+		return nil, NewHTTPError(500, "生成插件令牌失败")
+	}
+	data := loadPluginStore()
+	plugins := mapOf(data["plugins"])
+	// 同一模块只允许一个已安装插件提供，避免两个插件争抢同一模块入口。
+	for id, raw := range plugins {
+		rec, ok := raw.(map[string]any)
+		if !ok || id == pid {
+			continue
+		}
+		if pluginKindOf(rec) == "panel" && str(rec["module"]) == module {
+			return nil, NewHTTPError(400, "模块 "+module+" 已由插件 "+id+" 提供，请先卸载")
+		}
+	}
+	record := map[string]any{
+		"id": pid, "name": str(manifest["name"]), "version": str(manifest["version"]),
+		"api_version": intOf(manifest["api_version"]),
+		"author":      str(manifest["author"]), "description": str(manifest["description"]),
+		"category": str(manifest["category"]), "capabilities": manifest["capabilities"],
+		"manifest": manifest, "token_hash": hashToken(token),
+		"kind": "panel", "module": module,
+		"port": nil, "enabled": true, "status": "running", "installed_at": nowISO(),
+	}
+	plugins[pid] = record
+	data["plugins"] = plugins
+	if err := savePluginStore(data); err != nil {
+		return nil, err
+	}
+	AuditRecord("安装面板插件", "plugin:"+pid, "", "模块 "+module+" 已启用")
+	return map[string]any{
+		"ok": true, "plugin": pluginPublic(record), "token": token,
+		"kind": "panel", "module": module, "panel_url": panelURL, "warnings": []any{},
+	}, nil
+}
+
+// pluginList 从商店索引数据中取出插件专区的插件列表。
+func pluginList(data map[string]any) []map[string]any {
+	out := []map[string]any{}
+	if arr, ok := data["plugins"].([]any); ok {
+		for _, item := range arr {
+			if m, ok := item.(map[string]any); ok {
+				out = append(out, m)
+			}
+		}
+	}
+	return out
+}
+
+// mergePluginInstalled 给商店插件条目补充本机安装状态（installed/enabled/status）。
+func mergePluginInstalled(entries []map[string]any) []map[string]any {
+	records := map[string]map[string]any{}
+	for _, rec := range pluginRecords(loadPluginStore()) {
+		records[str(rec["id"])] = rec
+	}
+	out := make([]map[string]any, 0, len(entries))
+	for _, entry := range entries {
+		item := map[string]any{}
+		for k, v := range entry {
+			item[k] = v
+		}
+		id := str(item["id"])
+		item["installed"] = false
+		item["enabled"] = false
+		if rec := records[id]; rec != nil {
+			item["installed"] = true
+			item["enabled"] = boolOf(rec["enabled"])
+			item["status"] = str(rec["status"])
+			item["installed_at"] = rec["installed_at"]
+			if k := str(rec["kind"]); k != "" {
+				item["kind"] = k
+			}
+			if m := str(rec["module"]); m != "" {
+				item["module"] = m
+			}
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+// localPluginCatalog 扫描本地插件目录（app-store/plugins/<id>/plugin.yml）生成目录条目，
+// 供索引里没有 plugins 字段（旧索引 / 本地调试）时兜底。
+func localPluginCatalog() []map[string]any {
+	seen := map[string]bool{}
+	out := []map[string]any{}
+	for _, root := range localPluginRoots() {
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+				continue
+			}
+			id := e.Name()
+			if seen[id] {
+				continue
+			}
+			b, err := os.ReadFile(filepath.Join(root, id, "plugin.yml"))
+			if err != nil {
+				continue
+			}
+			var raw map[string]any
+			if err := yaml.Unmarshal(b, &raw); err != nil {
+				continue
+			}
+			manifest, err := validatePluginManifest(raw)
+			if err != nil {
+				continue
+			}
+			seen[id] = true
+			entry := map[string]any{
+				"id": str(manifest["id"]), "name": str(manifest["name"]),
+				"description": str(manifest["description"]), "category": str(manifest["category"]),
+				"version": str(manifest["version"]), "author": str(manifest["author"]),
+				"homepage": str(manifest["homepage"]), "kind": str(manifest["kind"]),
+				"module": str(manifest["module"]), "tags": manifest["tags"],
+				"icon": "/api/appstore/icons/" + str(manifest["id"]),
+			}
+			if entry["tags"] == nil {
+				entry["tags"] = []any{}
+			}
+			out = append(out, entry)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return str(out[i]["id"]) < str(out[j]["id"]) })
+	return out
+}
+
+// pluginCatalog 汇总商店索引中的插件专区列表并合并安装状态。
+func pluginCatalog() (string, []map[string]any) {
+	source := "local"
+	entries := []map[string]any{}
+	if src, data, _, err := loadAppIndex(false); err == nil && data != nil {
+		if p := pluginList(data); len(p) > 0 {
+			entries = p
+			source = src
+		}
+	}
+	if len(entries) == 0 {
+		entries = localPluginCatalog()
+	}
+	for _, entry := range entries {
+		entry["icon"] = "/api/appstore/icons/" + str(entry["id"])
+	}
+	return source, mergePluginInstalled(entries)
+}
+
 func installPlugin(req pluginInstallRequest) (map[string]any, error) {
 	pid := strings.TrimSpace(req.ID)
 	if !pluginIDRe.MatchString(pid) {
@@ -473,6 +732,10 @@ func installPlugin(req pluginInstallRequest) (map[string]any, error) {
 	}
 	if str(manifest["id"]) != pid {
 		return nil, NewHTTPError(400, "清单 ID 不一致: "+str(manifest["id"])+" != "+pid)
+	}
+	// 面板插件（kind=panel）：能力已内置在面板，只是按插件方式安装/启停，无需 Docker Compose。
+	if str(manifest["kind"]) == "panel" {
+		return installPanelPlugin(pid, manifest, req)
 	}
 
 	var composeText string
@@ -674,11 +937,25 @@ func registerPluginRoutes(a *App) {
 		})
 	})
 
+	// 当前已启用的面板插件模块：登录即可读取（前端据此决定是否展示插件化功能入口）。
+	// 总开关关闭时返回空列表，不暴露任何插件能力。
+	a.Get("/api/plugins/enabled", loginOnly(), func(w http.ResponseWriter, r *http.Request) error {
+		return WriteJSON(w, 200, map[string]any{
+			"modules": pluginEnabledModules(), "plugin_enabled": pluginFeatureEnabled(),
+		})
+	})
+
 	// 关闭插件功能时不加载业务路由（重启后完全生效，与 Python 一致）
 	if !pluginFeatureEnabled() {
 		return
 	}
 
+	a.Get("/api/plugins/catalog", perm("appstore"), func(w http.ResponseWriter, r *http.Request) error {
+		source, plugins := pluginCatalog()
+		return WriteJSON(w, 200, map[string]any{
+			"source": source, "count": len(plugins), "plugins": plugins,
+		})
+	})
 	a.Get("/api/plugins/protocol", adminOnly(), func(w http.ResponseWriter, r *http.Request) error {
 		return WriteJSON(w, 200, map[string]any{
 			"api_version": pluginAPIVersion, "capabilities": pluginCaps,
@@ -717,6 +994,17 @@ func registerPluginRoutes(a *App) {
 	pluginComposeAction := func(action string, status string, enabled bool) func(http.ResponseWriter, *http.Request) error {
 		return func(w http.ResponseWriter, r *http.Request) error {
 			id := PathParam(r, "plugin_id")
+			rec := getPluginRecord(id)
+			if rec == nil {
+				return NewHTTPError(404, "插件不存在: "+id)
+			}
+			// 面板插件没有容器：启停即切换注册表里的 enabled/status，模块路由立即生效。
+			if pluginKindOf(rec) == "panel" {
+				updatePluginRecord(id, map[string]any{"status": status, "enabled": enabled})
+				return WriteJSON(w, 200, map[string]any{
+					"ok": true, "plugin_id": id, "kind": "panel", "enabled": enabled,
+				})
+			}
 			_, enginePath, err := requirePluginCompose(id)
 			if err != nil {
 				return err
@@ -743,16 +1031,31 @@ func registerPluginRoutes(a *App) {
 	a.Post("/api/plugins/{plugin_id}/restart", adminOnly(), pluginComposeAction("restart", "running", true))
 	a.Post("/api/plugins/{plugin_id}/uninstall", adminOnly(), func(w http.ResponseWriter, r *http.Request) error {
 		id := PathParam(r, "plugin_id")
-		_, enginePath, err := requirePluginCompose(id)
-		if err != nil {
-			return err
+		rec := getPluginRecord(id)
+		if rec == nil {
+			return NewHTTPError(404, "插件不存在: "+id)
 		}
-		_ = dockerRun(600*time.Second, "compose", "-f", enginePath, "down", "--remove-orphans")
+		if pluginKindOf(rec) != "panel" {
+			_, enginePath, err := requirePluginCompose(id)
+			if err != nil {
+				return err
+			}
+			_ = dockerRun(600*time.Second, "compose", "-f", enginePath, "down", "--remove-orphans")
+		} else {
+			// 卸载面板插件时停掉该模块可能托管的后台进程，避免功能入口消失但进程残留。
+			switch str(rec["module"]) {
+			case "vpn":
+				vpnStop()
+			case "frp":
+				frpStop()
+			}
+		}
 		data := loadPluginStore()
 		delete(mapOf(data["plugins"]), id)
 		if err := savePluginStore(data); err != nil {
 			return err
 		}
+		AuditRecord("卸载插件", "plugin:"+id, "", "")
 		return WriteJSON(w, 200, map[string]any{"ok": true, "plugin_id": id})
 	})
 	a.Post("/api/plugins/{plugin_id}/rotate-token", adminOnly(), func(w http.ResponseWriter, r *http.Request) error {

@@ -38,6 +38,8 @@ graph TD
 | `GET` | `/api/appstore/index?refresh=1` | 获取索引（`refresh` 请求强制刷新，见下方限制） |
 
 - **默认源**：未配置时使用 `https://wuhulab.github.io/Graw-app-store/index.json`（代码常量 `DEFAULT_INDEX_URL`）。
+- **本地目录识别**：开发模式优先读取本地 `Graw-app-store/index.json`（兼容历史 `app-store/`），
+  并从当前工作目录逐级向上查找；目录下 `plugins/<id>/plugin.yml` 为插件专区的本地插件清单。
 - **配置落盘**：`backend/data/appstore.json`，结构为 `{ "index_url": "..." }`；改动后清空索引缓存，下次请求重新拉取。
 - **SSRF 防护**：拉取时校验 scheme 且目标主机的**全部解析 IP 必须是公网地址**（拒绝回环 / 私网 / 链路本地 / 保留地址），重定向每一跳同样校验。确需访问内网私有商店时，设环境变量 `GRAW_APPSTORE_ALLOW_PRIVATE_NET=1` 显式关闭该限制。
 
@@ -54,7 +56,11 @@ graph TD
 
 ### 2.3 索引响应与图标
 
-`GET /api/appstore/index` 返回 `{ source, error, updated_at, store, apps }`，其中：
+`GET /api/appstore/index` 返回 `{ source, error, updated_at, store, apps, plugins }`，其中：
+
+- `plugins` 是插件专区的插件列表（来自索引 `plugins` 字段，并合并本机安装/启用状态），
+  前端「应用商店 → 插件专区」页签使用它渲染插件卡片与安装/启停/卸载操作；
+- 插件管理接口仍走 `/api/plugins/*`（`catalog` 目录、`install` 安装、`start/stop/uninstall` 等）。
 
 - `source` 取值为 `local` / `remote` / `remote_cached`（可据此判断数据来自本地还是远程）；
 - `apps[].icon` 会被面板**统一改写为本地静态地址** `/api/appstore/icons/{id}`，不依赖外部 CDN；
@@ -112,7 +118,7 @@ graph TD
 | 任务记录 | `backend/data/tasks.json` |
 | 任务日志（含安装日志） | `backend/data/tasks/<task_id>.log` |
 | 本地索引 / 应用资源（仓库内，开发模式） | `app-store/index.json`、`app-store/apps/<app-id>/` |
-| 图标 | `app-store/apps/<app-id>/icon.png` 或 `icon.svg` |
+| 图标 | `app-store/apps/<app-id>/icon.png` 或 `icon.svg`（插件图标在 `plugins/<id>/` 下，共用 `/api/appstore/icons/{id}`） |
 
 > `app_name` 由安装请求传入（Graw 维护应用名称，仅英文/数字/`_`/`-`/`.`，字母数字开头），同时用作 compose 项目名与容器名前缀。
 

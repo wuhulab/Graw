@@ -482,6 +482,15 @@ func abs64(n int64) int64 {
 
 // --- SSH 客户端与连接池 ---
 
+// sshPQKeyExchangeAlgos 强制启用的抗量子混合密钥交换算法（按优先级）。
+// 当前 x/crypto 实现 mlkem768x25519-sha256；sntrup761x25519-sha512 系列保留在列表里，
+// 库会忽略尚未实现的算法，待依赖升级后自动生效。只允许抗量子混合算法，不回退到经典 KEX。
+var sshPQKeyExchangeAlgos = []string{
+	"mlkem768x25519-sha256",
+	"sntrup761x25519-sha512@openssh.com",
+	"sntrup761x25519-sha512",
+}
+
 // sshPool 以 host:port:user 为键缓存 SSH 客户端，复用握手（慢链路上每次握手都很贵）；
 // 复用前必须做 keepalive 探活，死连接直接丢弃重连。连接归池所有，调用方不要 Close。
 var (
@@ -537,7 +546,12 @@ func sshConnect(node map[string]any, timeout time.Duration) (*ssh.Client, error)
 		}
 		signer, err := ssh.ParsePrivateKey(keyData)
 		if err != nil {
-			return nil, fmt.Errorf("解析 SSH 私钥失败: %v", err)
+			// 标准 OpenSSH 私钥解析失败时，再尝试抗量子自定义私钥格式。
+			pqSigner, pqErr := parsePQPrivateKey(keyData, "")
+			if pqErr != nil {
+				return nil, fmt.Errorf("解析 SSH 私钥失败: %v", err)
+			}
+			signer = pqSigner
 		}
 		auths = append(auths, ssh.PublicKeys(signer))
 	} else {
@@ -553,12 +567,19 @@ func sshConnect(node map[string]any, timeout time.Duration) (*ssh.Client, error)
 	_ = raw.SetDeadline(time.Now().Add(timeout))
 	cfg := &ssh.ClientConfig{
 		User: user, Auth: auths, Timeout: timeout,
+		// 强制启用抗量子混合密钥交换（mlkem768x25519-sha256 / sntrup761x25519-sha512 等），
+		// 不允许回退到经典 KEX；对端不支持时握手直接失败。
+		Config: ssh.Config{KeyExchanges: append([]string(nil), sshPQKeyExchangeAlgos...)},
 		// TOFU：首次连接记录指纹，后续不一致即拒绝（防中间人）。
 		HostKeyCallback: sshHostKeyCallback(addr),
 	}
 	conn, chans, reqs, err := ssh.NewClientConn(raw, addr, cfg)
 	if err != nil {
 		raw.Close()
+		if strings.Contains(err.Error(), "no common algorithm for key exchange") {
+			return nil, fmt.Errorf("%v（已强制启用抗量子混合密钥交换 %s，对端需支持其中任一算法）",
+				err, strings.Join(sshPQKeyExchangeAlgos, " / "))
+		}
 		return nil, err
 	}
 	return ssh.NewClient(conn, chans, reqs), nil
@@ -1081,6 +1102,9 @@ func (a *App) proxyCustomAuth(r *http.Request, path string) (bool, *HTTPError) {
 		if !HasPerm(u, "netmap") {
 			return false, NewHTTPError(403, "需要 netmap 模块权限")
 		}
+		if !pluginModuleActive("netmap") {
+			return false, NewHTTPError(404, "模块「netmap」已拆分为插件，请先在应用商店「插件专区」安装并启用对应插件")
+		}
 		return true, nil
 	}
 	// 插件协议信息是公开只读端点，不依赖任何凭据。
@@ -1352,7 +1376,10 @@ func registerNodesAndAgentRoutes(a *App) {
 			// publicNode 负责脱敏，绝不回传 password/agent_secret。
 			nodes = append(nodes, publicNode(id, store.Nodes[id]))
 		}
-		return WriteJSON(w, 200, map[string]any{"nodes": nodes, "current": store.Current})
+		return WriteJSON(w, 200, map[string]any{
+			"nodes": nodes, "current": store.Current,
+			"pq_key_exchanges": sshPQKeyExchangeAlgos,
+		})
 	})
 	a.Get("/api/nodes/current", adminOnly(), func(w http.ResponseWriter, r *http.Request) error {
 		store := loadNodeStore()

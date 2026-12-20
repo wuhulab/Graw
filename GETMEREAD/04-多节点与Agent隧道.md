@@ -163,7 +163,29 @@ flowchart LR
 
 ---
 
+## 抗量子 SSH 加固（2026-12-20 新增）
+
+- **密钥算法**：`/api/sshkeys` 支持生成抗量子密钥——默认 `ml-dsa-44-ed25519`（ML-DSA-44 + Ed25519 复合签名，公钥算法名 `ssh-mldsa44-ed25519@openssh.com`），另支持纯 `ml-dsa-44 / 65 / 87` 与混合 `ml-dsa-65/87-ed25519`。私钥仍只保存在 `data/sshkeys/<id>/id`（0600），抗量子私钥用自定义 PEM 保存 32 字节级种子。
+- **经典算法警告**：选择或生成 `ed25519` / `rsa` / `ecdsa` 时，前端弹出安全警告“此算法不可安全，建议不要使用”并要求二次确认；接口响应同时带 `security_warning` 字段。
+- **强制抗量子 KEX**：所有到子节点的 SSH 连接在 `sshConnect` 中把 `KeyExchanges` 固定为抗量子混合算法（`mlkem768x25519-sha256` / `sntrup761x25519-sha512@openssh.com` 等），不回退经典 KEX；对端不支持时握手失败并提示。
+
+```mermaid
+flowchart LR
+    A[SSH 密钥生成] --> B{算法类型}
+    B -- 抗量子 --> C[ML-DSA / ML-DSA+Ed25519 密钥]
+    B -- Ed25519/RSA/ECDSA --> D[弹出安全警告<br/>此算法不可安全，建议不要使用]
+    D -- 仍要继续 --> C
+    C --> E[部署公钥到节点]
+    E --> F[sshConnect 强制 KeyExchanges = 抗量子混合]
+    F --> G{对端支持 mlkem/sntrup?}
+    G -- 是 --> H[建立 SSH 连接 / Agent 隧道]
+    G -- 否 --> I[握手失败并提示升级对端]
+```
+
+---
+
 ## 更新记录
+- `2026-12-20`：新增「抗量子 SSH 加固」，说明 ML-DSA-44 + Ed25519 等抗量子密钥格式、经典算法安全警告与强制抗量子混合密钥交换。
 - `2026-11-21`：新增「跨节点资源聚合与节点巡检」，说明 sites/apps/certs 的聚合来源、单节点失败隔离、批量元数据与节点离线/恢复告警。
 - `2026-10-06`：新增「第四部分：节点总览」，讲清 /api/nodes/overview 的并发采集、单节点故障隔离、分组/标签元数据与批量操作入口。
 - `2026-09-25`：修正「子节点 JWT 角色由 `GRAW_AGENT_ROLE` 决定」的过时说法（现固定 admin）；补上「隧道落点是子节点本机、Agent 端口无需暴露公网」；补齐 `remote_cap.LOCAL_PREFIX` 全量清单，并说明「远端配好 Agent 后 local 类可在子节点执行」与「哪几类请求永不代理」。

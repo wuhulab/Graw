@@ -5,8 +5,9 @@
 > 标准化的清单（`plugin.yml`）与开放接口（`/api/op/*`）与 Graw 面板深度集成。
 
 - 协议版本：**v1**
-- 后端模块：`backend/app/plugin_protocol.py`、`backend/app/routers/plugins.py`
+- 后端模块（默认 Go 实现）：`backend-go/internal/graw/handlers_plugins.go`；Python 旧版 `backend/app/plugin_protocol.py`、`backend/app/routers/plugins.py` 已冻结，仅供参考
 - 示例插件：[`plugin-examples/hello-graw/`](../plugin-examples/hello-graw/)
+- 插件专区：`Graw-app-store/plugins/<id>/`（`plugin.yml` 清单，由商店索引 `index.json` 的 `plugins` 字段发布）
 - 系列索引：
   - [社区应用商店（纯 Docker 分发，无协议）](../app-store/README.md)
 
@@ -73,13 +74,17 @@ category: "面板/工具"      # 可选，分类（自由文本）
 homepage: "https://..."   # 可选，项目主页
 icon: icon.png            # 可选，图标文件名（面板预留）
 
+# 插件类型：app（默认，Docker Compose 应用）或 panel（面板内置能力插件）
+kind: app                 # 可选；panel 插件不启动容器，只登记注册表并启用内置模块
+module: ""                # kind=panel 时必填：frp / vpn / netmap / ai
+
 capabilities:             # 可选，能力白名单（未声明则对应开放接口被拒）
   - panel_info            # 允许 GET  /api/op/me
   - notify                # 允许 POST /api/op/notify
   - audit                 # 允许 POST /api/op/audit
   - config                # 允许 读写 /api/op/config
 
-entry:                    # 可选，入口声明（决定端口映射与前端入口展示）
+entry:                    # 可选，入口声明（决定端口映射与前端入口展示；panel 插件可省略）
   service: hello          # 主服务名（必须存在于 docker-compose services）
   port: 8080              # 对外暴露端口（1-65535，安装时可被面板覆盖）
   path: /                 # 以 / 开头的相对路径（Web 入口，可选）
@@ -88,11 +93,23 @@ env:                      # 可选，安装时的环境变量说明（预填友�
   - { name: "HELLO_WORLD_COUNT", default: "1", desc: "问候语重复次数" }
 
 compose_url: "https://..."  # 可选，远程安装时显式指定 docker-compose.yml 的 URL
-                            #（缺省则取 plugin.yml 同目录下的 docker-compose.yml）
+                            #（缺省则取 plugin.yml 同目录下的 docker-compose.yml；panel 插件不需要）
 
 tags:                     # 可选，标签
   - "示例"
 ```
+
+### 2.3 面板插件（kind: panel）
+
+`frp` 内网穿透、`vpn` 转发策略、`netmap` 内网映射、`ai` AI 助手已从面板内核拆分为
+**面板插件**，由 `Graw-app-store/plugins/<id>/plugin.yml` 发布到应用商店「插件专区」：
+
+- 清单声明 `kind: panel` 与 `module`（`frp` / `vpn` / `netmap` / `ai`），无需 `docker-compose.yml`；
+- 安装只写入 `data/plugins.json` 注册表，不启动容器；启动/停止即切换注册表 `enabled` 状态；
+- 未安装或未启用时，对应模块的 `/api/*` 路由返回 404（提示去「插件专区」安装），
+  前端桌面/侧边栏也不展示入口；安装/启用后路由与入口立即生效（无需重启面板）；
+- 每个 `module` 同时只允许一个已安装插件提供；卸载面板插件会停止其可能托管的后台进程
+  （如 frp / vpn 核心）。
 
 > 未列出的顶层字段会被忽略（不透传未知字段）；字符串均有长度上限，
 > `capabilities` 只保留白名单内的能力。校验失败安装中止。
@@ -107,6 +124,8 @@ tags:                     # 可选，标签
 | --- | --- |
 | `GET  /api/plugins/settings` | 读取插件功能总开关（始终可用） |
 | `PUT  /api/plugins/settings` | 写入插件功能总开关（`{enabled}`，需重启面板完全生效） |
+| `GET  /api/plugins/enabled` | 当前已启用的面板插件模块（登录即可读取，供前端门控入口） |
+| `GET  /api/plugins/catalog` | 插件专区目录（商店索引 `plugins` + 本机安装状态合并） |
 | `GET  /api/plugins/protocol` | 协议信息（版本/能力清单/本地示例插件） |
 | `GET  /api/plugins` | 已安装插件列表（脱敏，不含令牌） |
 | `GET  /api/plugins/{id}` | 插件详情 |
@@ -138,7 +157,7 @@ tags:                     # 可选，标签
 | 字段 | 说明 |
 | --- | --- |
 | `id` | 必填，插件 ID（同时用于本地示例目录定位） |
-| `source` | 清单来源：`local`（`app-store/plugins/<id>/`）、`dir:<路径>`（调试）、或 `http(s)://...`（远程 `plugin.yml` URL，带 SSRF 防护） |
+| `source` | 清单来源：`local`（`Graw-app-store/plugins/<id>/` 或 `app-store/plugins/<id>/`）、`dir:<路径>`（调试）、或 `http(s)://...`（远程 `plugin.yml` URL，带 SSRF 防护） |
 | `panel_url` | 面板对外地址，注入 `GRAW_PANEL_URL`。插件容器需据此访问面板 |
 | `port` | 外部映射端口；缺省取清单 `entry.port` |
 | `pull` | 安装前是否 `docker compose pull` |
