@@ -303,12 +303,16 @@ func registerFirewallRoutes(a *App) {
 		return WriteJSON(w, 200, map[string]any{"ok": true})
 	})
 	a.Post("/api/firewall/toggle", perm("firewall"), func(w http.ResponseWriter, r *http.Request) error {
-		var body map[string]any
-		_ = DecodeJSON(r, &body)
-		enabled := true
-		if v, ok := body["enabled"].(bool); ok {
-			enabled = v
+		var req struct {
+			Enabled *bool `json:"enabled"`
 		}
+		if err := DecodeJSON(r, &req); err != nil {
+			return err
+		}
+		if req.Enabled == nil {
+			return NewHTTPError(400, "缺少 enabled 参数")
+		}
+		enabled := *req.Enabled
 		data := loadFirewall()
 		data["enabled"] = enabled
 		if err := saveFirewall(data); err != nil {

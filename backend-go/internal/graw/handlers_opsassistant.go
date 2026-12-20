@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -44,8 +45,6 @@ var opsAssistantBlockedPatterns = []struct {
 	re     *regexp.Regexp
 	reason string
 }{
-	{regexp.MustCompile(`(?i)\brm\s+(-[a-zA-Z]*r[a-zA-Z]*f|-[a-zA-Z]*f[a-zA-Z]*r)\s+/(\s|\*|$|["'])`), "禁止递归强制删除根目录"},
-	{regexp.MustCompile(`(?i)\brm\s+[^\n]*--no-preserve-root`), "禁止对根目录使用 --no-preserve-root"},
 	{regexp.MustCompile(`(?i)\bmkfs(\.[a-z0-9]+)?\b`), "禁止格式化文件系统"},
 	{regexp.MustCompile(`(?i)\bdd\b[^\n]*\bof=/dev/`), "禁止 dd 直接写入块设备"},
 	{regexp.MustCompile(`(?i)>\s*/dev/(sd|nvme|vd|hd)[a-z0-9]*`), "禁止覆盖块设备"},
@@ -75,7 +74,7 @@ func saveOpsAssistantConfig(cfg opsAssistantConfig) error {
 func opsAssistantConfigPublic(cfg opsAssistantConfig) map[string]any {
 	return map[string]any{
 		"base_url": cfg.BaseURL, "model": cfg.Model,
-		"api_key_set": strings.TrimSpace(cfg.APIKey) != "",
+		"api_key_set":     strings.TrimSpace(cfg.APIKey) != "",
 		"timeout_seconds": cfg.TimeoutSeconds, "max_steps": cfg.MaxSteps,
 		"configured": strings.TrimSpace(cfg.BaseURL) != "" && strings.TrimSpace(cfg.Model) != "",
 	}
@@ -85,18 +84,109 @@ func opsAssistantTruncate(s string, max int) string {
 	if len(s) <= max {
 		return s
 	}
-	return s[:max] + "\n...[输出过长已截断]"
+	// 按字节截断时必须回退到 UTF-8 字符边界，否则中文输出末尾会变成替换字符。
+	return truncateStr(s, max) + "\n...[输出过长已截断]"
 }
 
 func opsAssistantAuditText(s string) string {
 	s = strings.NewReplacer("\r", " ", "\n", " ").Replace(s)
-	if len(s) > 500 {
-		s = s[:500]
+	return truncateStr(s, 500)
+}
+
+// opsAssistantDangerousRM 识别递归+强制删除根目录/系统目录的 rm 命令。
+// 单一正则很难覆盖 `rm -r -f /`、`rm --recursive --force /`、`rm -rf -- /`、
+// `sudo rm -rf "/"` 等写法；这里按 shell 分隔符拆段并解析 rm 的参数与目标。
+func opsAssistantDangerousRM(command string) (string, bool) {
+	segments := strings.FieldsFunc(command, func(r rune) bool {
+		switch r {
+		case ';', '|', '&', '\n', '\r':
+			return true
+		}
+		return false
+	})
+	for _, seg := range segments {
+		tokens := strings.Fields(seg)
+		for i, raw := range tokens {
+			name := strings.Trim(raw, `"'`)
+			if name != "rm" && !strings.HasSuffix(name, "/rm") && !strings.HasSuffix(name, `\rm`) {
+				continue
+			}
+			recursive, force, noPreserve := false, false, false
+			targets := []string{}
+			optionsDone := false
+			for _, tok := range tokens[i+1:] {
+				tok = strings.Trim(tok, `"'`)
+				if tok == "" {
+					continue
+				}
+				if !optionsDone {
+					if tok == "--" {
+						optionsDone = true
+						continue
+					}
+					if strings.HasPrefix(tok, "--") {
+						switch strings.ToLower(tok) {
+						case "--recursive":
+							recursive = true
+						case "--force":
+							force = true
+						case "--no-preserve-root":
+							noPreserve = true
+						}
+						continue
+					}
+					if strings.HasPrefix(tok, "-") && len(tok) > 1 {
+						for _, ch := range tok[1:] {
+							switch ch {
+							case 'r', 'R':
+								recursive = true
+							case 'f':
+								force = true
+							}
+						}
+						continue
+					}
+				}
+				targets = append(targets, tok)
+			}
+			if noPreserve {
+				return "禁止对根目录使用 --no-preserve-root", true
+			}
+			if !recursive || !force {
+				continue
+			}
+			for _, target := range targets {
+				if opsAssistantCriticalRMTarget(path.Clean(target)) {
+					return "禁止递归强制删除根目录或系统目录", true
+				}
+			}
+		}
 	}
-	return s
+	return "", false
+}
+
+// opsAssistantCriticalRMTarget 判断 rm 目标是否为根目录或一级系统目录（含其通配符形式）。
+func opsAssistantCriticalRMTarget(clean string) bool {
+	if clean == "/" || clean == "/*" {
+		return true
+	}
+	if strings.HasSuffix(clean, "/**") {
+		clean = strings.TrimSuffix(clean, "/**")
+	} else if strings.HasSuffix(clean, "/*") {
+		clean = strings.TrimSuffix(clean, "/*")
+	}
+	switch clean {
+	case "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64",
+		"/opt", "/proc", "/root", "/sbin", "/srv", "/sys", "/usr", "/var":
+		return true
+	}
+	return false
 }
 
 func opsAssistantCommandBlocked(command string) (string, bool) {
+	if reason, blocked := opsAssistantDangerousRM(command); blocked {
+		return reason, true
+	}
 	for _, item := range opsAssistantBlockedPatterns {
 		if item.re.MatchString(command) {
 			return item.reason, true

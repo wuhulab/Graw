@@ -777,6 +777,8 @@ func deleteUserHandler(w http.ResponseWriter, r *http.Request) error {
 	}); err != nil {
 		return err
 	}
+	// 删除账号后同步清理其在线会话记录，避免「在线设备」列表残留已不存在的用户。
+	RevokeUserSessions(username)
 	AuditRecord("删除用户", admin.Username(), ClientIP(r), "目标:"+username)
 	return WriteJSON(w, 200, map[string]any{"ok": true})
 }

@@ -223,7 +223,7 @@ func cleanDockerReason(err error, stderr string) string {
 		msg = err.Error()
 	}
 	if len(msg) > 400 {
-		msg = msg[:400]
+		msg = truncateStr(msg, 400)
 	}
 	return msg
 }
@@ -482,7 +482,7 @@ func registerDockerRoutes(a *App) {
 		}
 		res := dockerRun(120*time.Second, args...)
 		if res.Code != 0 {
-			return NewHTTPError(500, cleanDockerReason(res.Err, res.Stderr))
+			return dockerContainerCmdError(res)
 		}
 		return WriteJSON(w, 200, map[string]any{"ok": true})
 	})
@@ -500,7 +500,7 @@ func registerDockerRoutes(a *App) {
 		}
 		res := dockerRun(60*time.Second, "logs", "--tail", itoa(tail), id)
 		if res.Code != 0 {
-			return NewHTTPError(500, cleanDockerReason(res.Err, res.Stderr))
+			return dockerContainerCmdError(res)
 		}
 		text := res.Stdout + res.Stderr
 		if strings.TrimSpace(text) == "" {
@@ -969,6 +969,17 @@ func composeActionHandler(w http.ResponseWriter, r *http.Request) error {
 
 // --- 容器详情 ---
 
+// dockerContainerCmdError 把容器操作失败归类：目标不存在返回 404，
+// 其它 Docker 守护进程错误保留原文并返回 500。
+func dockerContainerCmdError(res CmdResult) *HTTPError {
+	detail := cleanDockerReason(res.Err, res.Stderr)
+	lower := strings.ToLower(detail)
+	if strings.Contains(lower, "no such container") || strings.Contains(lower, "no such object") {
+		return NewHTTPError(404, "容器不存在")
+	}
+	return NewHTTPError(500, detail)
+}
+
 func dockerInspectRaw(id string) (map[string]any, error) {
 	items, res := dockerJSONArray("inspect", id)
 	if res.Code != 0 || len(items) == 0 {
@@ -1144,7 +1155,7 @@ func dockerBackupHandler(w http.ResponseWriter, r *http.Request) error {
 	path := filepath.Join(dir, name)
 	res := dockerRun(600*time.Second, "export", "-o", HostVisiblePath(path), ref)
 	if res.Code != 0 {
-		return NewHTTPError(500, cleanDockerReason(res.Err, res.Stderr))
+		return dockerContainerCmdError(res)
 	}
 	st, _ := os.Stat(path)
 	size := int64(0)
@@ -1187,7 +1198,9 @@ func dockerCommitHandler(w http.ResponseWriter, r *http.Request) error {
 		Repo string `json:"repo"`
 		Tag  string `json:"tag"`
 	}
-	_ = DecodeJSON(r, &req)
+	if derr := DecodeOptionalJSON(r, &req); derr != nil {
+		return derr
+	}
 	repo := strings.TrimSpace(req.Repo)
 	if repo == "" {
 		return NewHTTPError(400, "请填写镜像仓库名")
@@ -1205,7 +1218,7 @@ func dockerCommitHandler(w http.ResponseWriter, r *http.Request) error {
 	full := repo + ":" + tag
 	res := dockerRun(300*time.Second, "commit", id, full)
 	if res.Code != 0 {
-		return NewHTTPError(500, cleanDockerReason(res.Err, res.Stderr))
+		return dockerContainerCmdError(res)
 	}
 	out := strings.TrimSpace(res.Stdout)
 	if len(out) > 19 {
@@ -1411,7 +1424,7 @@ func containerUpdateLimitsHandler(w http.ResponseWriter, r *http.Request) error 
 	args = append(args, id)
 	res := dockerRun(60*time.Second, args...)
 	if res.Code != 0 {
-		return NewHTTPError(500, cleanDockerReason(res.Err, res.Stderr))
+		return dockerContainerCmdError(res)
 	}
 	return WriteJSON(w, 200, map[string]any{"ok": true})
 }

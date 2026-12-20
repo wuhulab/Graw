@@ -326,7 +326,9 @@ func registerSyncRoutes(a *App) {
 			SiteIDs   []string `json:"site_ids"`
 			CertIDs   []string `json:"cert_ids"`
 		}
-		_ = DecodeJSON(r, &req)
+		if derr := DecodeOptionalJSON(r, &req); derr != nil {
+			return derr
+		}
 		bundle, err := exportSyncBundle(req.Resources, req.SiteIDs, req.CertIDs)
 		if err != nil {
 			return err

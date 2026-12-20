@@ -384,7 +384,7 @@ func toIntStrict(v any) (int, bool) {
 
 func cropText(s string, max int) string {
 	if len(s) > max {
-		return s[:max]
+		return truncateStr(s, max)
 	}
 	return s
 }
@@ -904,7 +904,7 @@ func requirePluginCompose(id string) (map[string]any, string, error) {
 func cropHTTPDetail(text string) string {
 	text = strings.TrimSpace(text)
 	if len(text) > 2000 {
-		return text[len(text)-2000:]
+		return truncateTailStr(text, 2000)
 	}
 	return text
 }
@@ -921,18 +921,22 @@ func registerPluginRoutes(a *App) {
 	})
 	a.Put("/api/plugins/settings", adminOnly(), func(w http.ResponseWriter, r *http.Request) error {
 		var req struct {
-			Enabled bool `json:"enabled"`
+			Enabled *bool `json:"enabled"`
 		}
 		if err := DecodeJSON(r, &req); err != nil {
 			return err
 		}
+		if req.Enabled == nil {
+			return NewHTTPError(400, "缺少 enabled 参数")
+		}
+		enabled := *req.Enabled
 		data := loadPluginStore()
-		data["enabled"] = req.Enabled
+		data["enabled"] = enabled
 		if err := savePluginStore(data); err != nil {
 			return err
 		}
 		return WriteJSON(w, 200, map[string]any{
-			"ok": true, "enabled": req.Enabled, "restart_required": true,
+			"ok": true, "enabled": enabled, "restart_required": true,
 			"hint": "插件开关修改后需重启面板生效",
 		})
 	})

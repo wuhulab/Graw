@@ -383,6 +383,25 @@ func HostWhich(name string) string {
 	return ""
 }
 
+// hostChrootExecPath 把 HostWhich 返回的容器可见路径（容器模式下形如 /host/usr/bin/xxx）
+// 还原为 HostCmd（会 chroot 到 HOST_ROOT）可执行的宿主机视角路径；
+// 非容器与远程节点原样返回，避免同一路径在不同执行通道间语义错位。
+func hostChrootExecPath(p string) string {
+	if remoteActive() {
+		return p
+	}
+	root := GetConfig().HostRoot
+	if root == "" {
+		return p
+	}
+	clean := filepath.ToSlash(filepath.Clean(p))
+	rootClean := filepath.ToSlash(filepath.Clean(root))
+	if strings.HasPrefix(clean, rootClean+"/") {
+		return strings.TrimPrefix(clean, rootClean)
+	}
+	return p
+}
+
 // runCommand 在本地执行命令（不写 stdin），等价于 runCommandInput 的空输入版本。
 func runCommand(timeout time.Duration, name string, args ...string) CmdResult {
 	return runCommandInput(timeout, "", name, args...)
@@ -431,12 +450,17 @@ func runCommandEnv(timeout time.Duration, env []string, name string, args ...str
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	configureCommandTree(cmd)
 	cmd.Env = append(os.Environ(), env...) // 继承服务进程环境，再追加调用方变量
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	res := CmdResult{Stdout: stdout.String(), Stderr: stderr.String()}
+	if ctx.Err() == context.DeadlineExceeded {
+		res.Code = 124
+		return res, ctx.Err()
+	}
 	if err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
@@ -464,6 +488,7 @@ func runCommandInput(timeout time.Duration, input, name string, args ...string) 
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	configureCommandTree(cmd)
 	if input != "" {
 		// 只有非空才挂 stdin，避免子进程等待永远不会到来的输入而阻塞。
 		cmd.Stdin = strings.NewReader(input)
@@ -483,7 +508,12 @@ func runCommandInput(timeout time.Duration, input, name string, args ...string) 
 	}
 	if ctx.Err() == context.DeadlineExceeded {
 		// 超时被 kill 时 Run 返回的是 signal 错误，这里换成可判定的超时错误。
+		// 与 remoteExec 保持一致使用 124，并在没有输出时补一句超时说明。
 		res.Err = ctx.Err()
+		res.Code = 124
+		if strings.TrimSpace(res.Stderr) == "" {
+			res.Stderr = "命令执行超时"
+		}
 	}
 	return res
 }

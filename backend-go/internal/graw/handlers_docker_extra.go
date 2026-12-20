@@ -237,7 +237,7 @@ func dockerCreateContainer(req containerCreateRequest) (map[string]any, error) {
 func containerRelated(id string) (map[string]any, error) {
 	raw, err := dockerInspectRaw(id)
 	if err != nil {
-		return nil, err
+		return nil, NewHTTPError(404, "容器不存在")
 	}
 	name := ""
 	if v, ok := raw["Name"].(string); ok {

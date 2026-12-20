@@ -1,6 +1,7 @@
 package graw
 
 import (
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -127,9 +128,11 @@ func readTailText(real string, maxBytes int64) string {
 	if _, err := f.Seek(offset, 0); err != nil {
 		return ""
 	}
-	buf := make([]byte, st.Size()-offset)
-	n, _ := f.Read(buf)
-	return string(buf[:n])
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return ""
+	}
+	return string(data)
 }
 
 // parseAccessEntries 解析 combined 日志；无法解析的行直接跳过。

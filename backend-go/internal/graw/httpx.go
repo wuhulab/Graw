@@ -289,6 +289,17 @@ func DecodeJSON(r *http.Request, v any) error {
 	return nil
 }
 
+// DecodeOptionalJSON 解码可选 JSON 请求体：空请求体视为未提供（不报错），
+// 非空但格式错误仍返回 400。用于「参数可选，但给了就必须合法」的接口，
+// 避免非法 JSON 被静默忽略后按默认值执行高风险动作。
+func DecodeOptionalJSON(r *http.Request, v any) error {
+	err := DecodeJSON(r, v)
+	if he, ok := err.(*HTTPError); ok && he.Status == 422 {
+		return nil
+	}
+	return err
+}
+
 // PathParam 返回路由通配参数（Go 1.22 ServeMux 的 {name} / {name...}）。
 func PathParam(r *http.Request, name string) string {
 	return r.PathValue(name)

@@ -134,7 +134,7 @@ func newSID() (string, error) {
 // device 超过 120 字符会截断，避免异常 UA 撑大 sessions.json。
 func CreateSession(username, ip, device string) (string, error) {
 	if len(device) > 120 {
-		device = device[:120]
+		device = truncateStr(device, 120)
 	}
 	sid, err := newSID()
 	if err != nil {

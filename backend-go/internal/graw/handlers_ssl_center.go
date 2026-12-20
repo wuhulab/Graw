@@ -189,7 +189,7 @@ func registerSSLCenterRoutes(a *App) {
 			name = req.Domains[0]
 		}
 		if len(name) > 64 {
-			name = name[:64]
+			name = truncateStr(name, 64)
 		}
 		cert := map[string]any{
 			"id": id, "name": name, "domains": req.Domains, "type": "selfsigned",

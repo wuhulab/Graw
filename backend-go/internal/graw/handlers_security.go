@@ -597,6 +597,16 @@ func registerToolboxRoutes(a *App) {
 		if err := DecodeJSON(r, &req); err != nil {
 			return err
 		}
+		if v, ok := req["name"]; ok {
+			name := strings.TrimSpace(str(v))
+			if name == "" || len(name) > 64 {
+				return NewHTTPError(422, "脚本名称必填且不超过 64 字符")
+			}
+			req["name"] = name
+		}
+		if v, ok := req["content"]; ok && len(str(v)) > 65536 {
+			return NewHTTPError(400, "脚本内容过长")
+		}
 		var scripts []map[string]any
 		_ = ReadJSON(DataPath("toolbox_scripts.json"), &scripts)
 		var target map[string]any
@@ -823,7 +833,7 @@ func execToolboxTool(tool string, args map[string]any) (any, error) {
 			return nil, NewHTTPError(500, "whois 查询失败")
 		}
 		if len(res.Stdout) > 20000 {
-			return res.Stdout[:20000], nil
+			return truncateStr(res.Stdout, 20000), nil
 		}
 		return res.Stdout, nil
 	case "ping":
@@ -843,7 +853,7 @@ func execToolboxTool(tool string, args map[string]any) (any, error) {
 		}
 		out := res.Stdout + res.Stderr
 		if len(out) > 30000 {
-			out = out[:30000]
+			out = truncateStr(out, 30000)
 		}
 		return out, nil
 	case "traceroute":
@@ -865,7 +875,7 @@ func execToolboxTool(tool string, args map[string]any) (any, error) {
 		}
 		out := res.Stdout + res.Stderr
 		if len(out) > 30000 {
-			out = out[:30000]
+			out = truncateStr(out, 30000)
 		}
 		return out, nil
 	case "dns_lookup":
@@ -889,7 +899,7 @@ func execToolboxTool(tool string, args map[string]any) (any, error) {
 		res := HostCmd(10*time.Second, "nslookup", "-type="+qtype, host)
 		out := res.Stdout + res.Stderr
 		if len(out) > 30000 {
-			out = out[:30000]
+			out = truncateStr(out, 30000)
 		}
 		return out, nil
 	case "http_probe":
@@ -1606,7 +1616,7 @@ func normalizeSlowSQL(sql string) string {
 	}
 	one := strings.Join(parts, " ")
 	if len(one) > 500 {
-		return one[:500] + "…"
+		return truncateStr(one, 500) + "…"
 	}
 	return one
 }

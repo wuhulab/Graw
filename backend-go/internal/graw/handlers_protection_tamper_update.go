@@ -787,7 +787,9 @@ func registerTamperRoutes(a *App) {
 			Minutes *int   `json:"minutes"`
 			Mode    string `json:"mode"`
 		}
-		_ = DecodeJSON(r, &req)
+		if err := DecodeOptionalJSON(r, &req); err != nil {
+			return err
+		}
 		mode := strings.TrimSpace(strings.ToLower(req.Mode))
 		if mode == "" {
 			mode = "temporary"

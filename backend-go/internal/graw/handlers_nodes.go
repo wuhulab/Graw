@@ -107,9 +107,10 @@ func startPortForward(item map[string]any) error {
 	if localPort < 1024 || localPort > 65535 {
 		return NewHTTPError(400, "本地端口需在 1024-65535 之间")
 	}
-	remoteHost := str(item["remote_host"])
+	remoteHost := strings.TrimSpace(str(item["remote_host"]))
 	remotePort := intOf(item["remote_port"])
-	if remotePort < 1 || remotePort > 65535 || strings.ContainsAny(remoteHost, " \t\r\n;'\"") {
+	if remoteHost == "" || len(remoteHost) > 255 ||
+		remotePort < 1 || remotePort > 65535 || strings.ContainsAny(remoteHost, " \t\r\n;'\"\x00") {
 		return NewHTTPError(400, "远程目标非法")
 	}
 	client, err := pooledSSH(node, 10*time.Second)
@@ -372,9 +373,13 @@ func registerBatchRoutes(a *App) {
 			}
 			stdout, stderr, code, err := runShellOnNode(nid, "docker ps -a --format '{{json .}}'", 30*time.Second)
 			if err != nil || code != 0 {
+				errText := strings.TrimSpace(stderr)
+				if errText == "" {
+					errText = strings.TrimSpace(stdout)
+				}
 				results = append(results, map[string]any{
 					"node_id": nid, "node_name": defaultString(str(node["name"]), nid),
-					"ok": false, "containers": []any{}, "error": strings.TrimSpace(stderr),
+					"ok": false, "containers": []any{}, "error": errText,
 				})
 				continue
 			}
@@ -395,9 +400,16 @@ func registerBatchRoutes(a *App) {
 				if id == "" {
 					continue
 				}
-				_, eout, _, eerr := runShellOnNode(nid, "docker "+req.Action+" "+shellQuote(id), 60*time.Second)
+				cstdout, cstderr, ccode, cerr := runShellOnNode(nid, "docker "+req.Action+" "+shellQuote(id), 60*time.Second)
+				detail := strings.TrimSpace(cstdout)
+				if errText := strings.TrimSpace(cstderr); errText != "" {
+					if detail != "" {
+						detail += "\n"
+					}
+					detail += errText
+				}
 				containers = append(containers, map[string]any{
-					"id": id, "name": name, "ok": eerr == nil, "detail": clipText(eout, 2000),
+					"id": id, "name": name, "ok": cerr == nil && ccode == 0, "detail": clipText(detail, 2000),
 				})
 			}
 			results = append(results, map[string]any{
@@ -416,7 +428,7 @@ func clipText(s string, limit int) string {
 	if len(s) <= limit {
 		return s
 	}
-	return s[:limit] + "\n…(输出已截断，共 " + itoa(len(s)) + " 字符)"
+	return truncateStr(s, limit) + "\n…(输出已截断，共 " + itoa(len(s)) + " 字符)"
 }
 
 func allOK(items []map[string]any) bool {

@@ -252,7 +252,7 @@ func appComposeAction(name, action string) (map[string]any, error) {
 	}
 	if rc != 0 {
 		if len(out) > 4000 {
-			out = out[len(out)-4000:]
+			out = truncateTailStr(out, 4000)
 		}
 		return nil, NewHTTPError(500, "compose 操作失败: "+out)
 	}

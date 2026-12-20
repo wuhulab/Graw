@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	pathpkg "path"
 	"path/filepath"
@@ -110,7 +111,7 @@ func webServerType() string {
 func truncateText(s string, max int) string {
 	s = strings.TrimSpace(s)
 	if len(s) > max {
-		return s[:max] + "…"
+		return truncateStr(s, max) + "…"
 	}
 	return s
 }
@@ -184,7 +185,9 @@ func saveExternalNames(names map[string]string) {
 
 func normalizeProxy(value string) string {
 	v := strings.TrimSpace(value)
-	if v != "" && !regexp.MustCompile(`(?i)^https?://`).MatchString(v) {
+	// 只在完全缺少协议时补 http://；ftp:// 等非法协议原样交给校验拒绝，
+	// 不能拼成 http://ftp://host 这种必然导致 nginx 配置失败的地址。
+	if v != "" && !strings.Contains(v, "://") {
 		v = "http://" + v
 	}
 	return v
@@ -261,6 +264,16 @@ func validateSitePayload(siteType string, domains []string, root, reverseProxy s
 		}
 		if err := rejectConfInjection(reverseProxy, "reverse_proxy"); err != nil {
 			return err
+		}
+		u, err := url.Parse(reverseProxy)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") {
+			return NewHTTPError(400, "反向代理地址必须形如 http(s)://host[:port][/path]")
+		}
+		if p := u.Port(); p != "" {
+			n, perr := strconv.Atoi(p)
+			if perr != nil || n < 1 || n > 65535 {
+				return NewHTTPError(400, "反向代理端口需在 1-65535 之间")
+			}
 		}
 	}
 	if len(locations) > 64 {
@@ -766,15 +779,14 @@ func discoverExternalSites() []map[string]any {
 				}
 				continue
 			}
-			data, readErr := HostReadBytes(resolved)
-			if readErr != nil {
+			conf, ok := resolveExternalSiteConf(resolved)
+			if !ok && resolved != confPath {
 				// 解析结果不可读时回退原始路径（例如符号链接目标暂不存在）。
-				data, readErr = HostReadBytes(confPath)
-				if readErr != nil {
-					continue
-				}
+				conf, ok = resolveExternalSiteConf(confPath)
 			}
-			conf := string(data)
+			if !ok {
+				continue
+			}
 			serverName := parseServerName(conf)
 			if serverName == "" {
 				continue
@@ -837,26 +849,164 @@ func parseListen(conf string) int {
 	return 80
 }
 
+type nginxLocationBlock struct {
+	path string
+	body string
+}
+
+// iterNginxLocationBlocks 逐个字符匹配花括号遍历 nginx location 块（保留嵌套）。
+// 入口正则先吃掉可选的 = / ~ / ~* / ^~ 修饰符，再捕获真实路径，避免
+// `location ^~ / { proxy_pass ... }` 这类写法被漏判。
+func iterNginxLocationBlocks(conf string) []nginxLocationBlock {
+	re := regexp.MustCompile(`\blocation\s+(?:(?:=|~\*?|\^~)\s*)?(\S+)\s*\{`)
+	out := []nginxLocationBlock{}
+	for _, loc := range re.FindAllStringSubmatchIndex(conf, -1) {
+		rawPath := strings.Trim(conf[loc[2]:loc[3]], `"'`)
+		if rawPath == "" || rawPath == "{" {
+			continue
+		}
+		start := loc[1] - 1 // 指向入口 '{'
+		depth := 1
+		i := start + 1
+		for i < len(conf) && depth > 0 {
+			switch conf[i] {
+			case '{':
+				depth++
+			case '}':
+				depth--
+			}
+			i++
+		}
+		body := ""
+		if depth == 0 && i-1 > start+1 {
+			body = conf[start+1 : i-1]
+		}
+		out = append(out, nginxLocationBlock{path: rawPath, body: body})
+	}
+	return out
+}
+
+// stripNginxLocationBlocks 删除所有 location 块（含嵌套内容），
+// 避免把 location 内（如 /.well-known）的 root 误当成 server 级 root。
+func stripNginxLocationBlocks(conf string) string {
+	re := regexp.MustCompile(`\blocation\s+(?:(?:=|~\*?|\^~)\s*)?[^\s{;]+\s*\{`)
+	var b strings.Builder
+	pos := 0
+	for {
+		loc := re.FindStringIndex(conf[pos:])
+		if loc == nil {
+			b.WriteString(conf[pos:])
+			break
+		}
+		start := pos + loc[0]
+		open := pos + loc[1] - 1
+		b.WriteString(conf[pos:start])
+		depth := 1
+		i := open + 1
+		for i < len(conf) && depth > 0 {
+			switch conf[i] {
+			case '{':
+				depth++
+			case '}':
+				depth--
+			}
+			i++
+		}
+		pos = i
+		if depth > 0 {
+			break
+		}
+	}
+	return b.String()
+}
+
+// parseRootDir 从 nginx 配置提取 server 级 root：先剔除 location 块，再取最后一个 root。
 func parseRootDir(conf string) string {
-	re := regexp.MustCompile(`(?m)^\s*root\s+([^;]+);`)
-	if m := re.FindStringSubmatch(conf); len(m) > 1 {
-		return strings.TrimSpace(m[1])
+	stripped := stripNginxLocationBlocks(conf)
+	re := regexp.MustCompile(`(?:^|\s)root\s+([^;]+);`)
+	matches := re.FindAllStringSubmatch(stripped, -1)
+	if len(matches) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(matches[len(matches)-1][1])
+}
+
+// parseProxyPass 只认「根路径 location（含 = / ~ / ~* / ^~ / 修饰符）」里的 proxy_pass，
+// 避免把静态站点某个子路径（如 /api）的反代误判为整站反向代理。
+func parseProxyPass(conf string) string {
+	pre := regexp.MustCompile(`proxy_pass\s+([^;]+);`)
+	for _, block := range iterNginxLocationBlocks(conf) {
+		if block.path != "/" || block.body == "" {
+			continue
+		}
+		if m := pre.FindStringSubmatch(block.body); len(m) > 1 {
+			return strings.TrimSpace(m[1])
+		}
 	}
 	return ""
 }
 
-func parseProxyPass(conf string) string {
-	re := regexp.MustCompile(`location\s+/\s*\{`)
-	idx := re.FindStringIndex(conf)
-	search := conf
-	if idx != nil {
-		search = conf[idx[1]:]
+var (
+	externalConfIncludeRe     = regexp.MustCompile(`\binclude\s+([^;]+);`)
+	externalConfSafePatternRe = regexp.MustCompile(`^[A-Za-z0-9._/*+-]+$`)
+)
+
+// hostConfIncludeFiles 返回 include 通配符命中的配置文件（宿主机视角路径）。
+// 远程节点用 ls 展开通配符，模式已限定为安全字符集。
+func hostConfIncludeFiles(pattern string) []string {
+	if !strings.HasPrefix(pattern, "/") || strings.Contains(pattern, "..") || !externalConfSafePatternRe.MatchString(pattern) {
+		return nil
 	}
-	pre := regexp.MustCompile(`proxy_pass\s+([^;]+);`)
-	if m := pre.FindStringSubmatch(search); len(m) > 1 {
-		return strings.TrimSpace(m[1])
+	if remoteActive() {
+		res := HostShell(10*time.Second, "ls -1d "+pattern+" 2>/dev/null")
+		out := []string{}
+		for _, line := range strings.Split(strings.TrimSpace(res.Stdout), "\n") {
+			if p := strings.TrimSpace(line); p != "" {
+				out = append(out, p)
+			}
+		}
+		return out
 	}
-	return ""
+	matches, _ := filepath.Glob(HostPath(pattern))
+	out := make([]string, 0, len(matches))
+	for _, m := range matches {
+		if st, err := os.Stat(m); err == nil && !st.IsDir() {
+			out = append(out, UnhostPath(m))
+		}
+	}
+	return out
+}
+
+// resolveExternalSiteConf 读取外部站点主配置并展开 include 的片段。
+// 1Panel 把反向代理 location 写在 /www/sites/<域名>/proxy/*.conf 中，
+// 宿主实际路径位于 /opt/1panel/www/sites/...，需要按该映射展开后再解析。
+func resolveExternalSiteConf(confPath string) (string, bool) {
+	data, err := HostReadBytes(confPath)
+	if err != nil {
+		return "", false
+	}
+	main := string(data)
+	parts := []string{main}
+	seen := map[string]bool{}
+	for _, m := range externalConfIncludeRe.FindAllStringSubmatch(main, -1) {
+		pattern := strings.TrimSpace(m[1])
+		if strings.HasPrefix(pattern, "/www/sites/") {
+			pattern = "/opt/1panel/www/sites/" + strings.TrimPrefix(pattern, "/www/sites/")
+		}
+		if !strings.HasPrefix(pattern, "/") {
+			continue
+		}
+		for _, p := range hostConfIncludeFiles(pattern) {
+			if seen[p] || len(parts) >= 64 {
+				continue
+			}
+			seen[p] = true
+			if b, err := HostReadBytes(p); err == nil {
+				parts = append(parts, "\n"+string(b))
+			}
+		}
+	}
+	return strings.Join(parts, "\n"), true
 }
 
 func findExternalSite(id string) map[string]any {
@@ -1113,7 +1263,7 @@ func siteConfigHandler(w http.ResponseWriter, r *http.Request) error {
 	}
 	var config string
 	if siteStr(site, "external") == "true" || boolOf(site["external"]) {
-		if data, err := os.ReadFile(HostPath(siteStr(site, "conf_path"))); err == nil {
+		if data, err := HostReadBytes(siteStr(site, "conf_path")); err == nil {
 			config = string(data)
 		}
 	}
@@ -1192,7 +1342,20 @@ func siteUpdateHandler(w http.ResponseWriter, r *http.Request) error {
 	}
 	site["type"] = siteType
 	if req.Name != nil {
-		site["name"] = *req.Name
+		name := strings.TrimSpace(*req.Name)
+		if !external {
+			if name == "" || len(name) > 64 {
+				return NewHTTPError(422, "站点名称必填且不超过 64 字符")
+			}
+			for _, s := range sites {
+				if siteStr(s, "id") != id && siteStr(s, "name") == name {
+					return NewHTTPError(400, "Site name already exists")
+				}
+			}
+		} else if len(name) > 64 {
+			return NewHTTPError(422, "站点名称不超过 64 字符")
+		}
+		site["name"] = name
 	}
 	site["domains"] = domains
 	if req.Root != nil && root != "" {

@@ -148,6 +148,9 @@ func registerBackupRoutes(a *App) {
 			"last_backup_at": "", "last_status": "", "last_error": "",
 		}
 		if err := backupSyncCron(task); err != nil {
+			if he, ok := err.(*HTTPError); ok {
+				return he
+			}
 			return NewHTTPError(500, "创建计划任务失败："+err.Error())
 		}
 		data["tasks"] = append(backupItems(data, "tasks"), task)
@@ -228,6 +231,9 @@ func registerBackupRoutes(a *App) {
 			task["remote_id"] = remoteID
 		}
 		if err := backupSyncCron(task); err != nil {
+			if he, ok := err.(*HTTPError); ok {
+				return he
+			}
 			return NewHTTPError(500, "更新计划任务失败："+err.Error())
 		}
 		data["tasks"] = tasks

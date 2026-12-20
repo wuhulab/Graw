@@ -24,7 +24,7 @@
         <option value="ml-dsa-65">ML-DSA-65（抗量子）</option>
         <option value="ml-dsa-87">ML-DSA-87（抗量子）</option>
         <option value="ed25519">Ed25519（不安全）</option>
-        <option value="rsa">RSA（4096，不安全）</option>
+        <option value="rsa">RSA（3072，不安全）</option>
         <option value="ecdsa">ECDSA（不安全）</option>
       </select>
     </label>

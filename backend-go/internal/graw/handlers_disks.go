@@ -3,6 +3,7 @@ package graw
 import (
 	"encoding/json"
 	"net/http"
+	"path"
 	"runtime"
 	"strconv"
 	"strings"
@@ -272,18 +273,22 @@ func registerDiskRoutes(a *App) {
 		if !valid {
 			return WriteJSON(w, 200, map[string]any{"ok": false, "message": "设备名不合法"})
 		}
-		if !strings.HasPrefix(mountpoint, "/") || mountpoint == "/" {
+		mountpoint = strings.TrimSpace(mountpoint)
+		if !strings.HasPrefix(mountpoint, "/") || mountpoint == "/" ||
+			strings.Contains(mountpoint, "..") || strings.ContainsAny(mountpoint, "\r\n\x00") {
 			return WriteJSON(w, 200, map[string]any{"ok": false, "message": "挂载点必须是绝对路径且不能为根目录"})
 		}
 		if HostWhich("mount") == "" {
 			return WriteJSON(w, 200, map[string]any{"ok": false, "message": "宿主机缺少 mount 命令"})
 		}
 		devPath := "/dev/" + device
-		hostMp := HostPath(mountpoint)
-		if res := HostCmd(30*time.Second, "mkdir", "-p", hostMp); res.Code != 0 {
+		// HostCmd 在容器部署下会 chroot 到 HOST_ROOT，参数必须传宿主机视角路径；
+		// 这里之前误用了 HostPath(mountpoint)（容器内 /host/... 视角），chroot 后找不到目录。
+		mountTarget := path.Clean(mountpoint)
+		if res := HostCmd(30*time.Second, "mkdir", "-p", mountTarget); res.Code != 0 {
 			return WriteJSON(w, 200, map[string]any{"ok": false, "message": "创建挂载目录失败：" + strings.TrimSpace(res.Stderr)})
 		}
-		if res := HostCmd(60*time.Second, "mount", devPath, hostMp); res.Code != 0 {
+		if res := HostCmd(60*time.Second, "mount", devPath, mountTarget); res.Code != 0 {
 			return WriteJSON(w, 200, map[string]any{"ok": false, "message": "挂载失败：" + strings.TrimSpace(res.Stderr)})
 		}
 		return WriteJSON(w, 200, map[string]any{"ok": true, "message": "挂载成功"})

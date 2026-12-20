@@ -187,6 +187,8 @@ async function loadConfig() {
     if (!cfg.configured) showConfig.value = true
   } catch (e) {
     cfgErr.value = apiErr(e)
+    // 配置读取失败时也展开配置面板，否则错误提示被折叠在面板内不可见
+    showConfig.value = true
   }
 }
 

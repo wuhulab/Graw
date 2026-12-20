@@ -10,9 +10,12 @@ package graw
 // 这些用例不依赖网络与外部命令，可在任意平台执行。
 
 import (
+	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha1"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +25,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // TestRefuseCriticalDeleteBlocksSystemPaths 验证根目录与一级系统目录被拒绝。
@@ -958,5 +962,236 @@ func TestSSHPubLineReAllowsUnicodeComment(t *testing.T) {
 	}
 	if sshPubLineRe.MatchString("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKx0 bad\ncomment") {
 		t.Fatal("含换行的公钥行应被拒绝")
+	}
+}
+
+// TestOpsAssistantBlockedCommands 验证运维助手的危险命令拦截覆盖参数拆分/长选项/引号等绕过写法，
+// 同时不误伤普通目录清理命令。
+func TestOpsAssistantBlockedCommands(t *testing.T) {
+	blocked := []string{
+		"rm -rf /",
+		"rm -fr /",
+		"rm -r -f /",
+		"rm --recursive --force /",
+		"rm -rf -- /",
+		`rm -rf "/"`,
+		`bash -c 'rm -rf /'`,
+		"sudo rm -rf /*",
+		"rm -rf /etc",
+		"rm -r -f /etc/*",
+		"rm -rf / --no-preserve-root",
+		"mkfs.ext4 /dev/sda1",
+		"dd if=/dev/zero of=/dev/sda",
+		"shutdown -h now",
+	}
+	for _, cmd := range blocked {
+		if _, ok := opsAssistantCommandBlocked(cmd); !ok {
+			t.Errorf("危险命令应被拦截: %q", cmd)
+		}
+	}
+	allowed := []string{
+		"ls -la /",
+		"rm -rf /tmp/graw-test-dir",
+		"rm -f /tmp/a.txt",
+		"rm -r /tmp/graw-old-dir",
+		"df -h",
+	}
+	for _, cmd := range allowed {
+		if reason, ok := opsAssistantCommandBlocked(cmd); ok {
+			t.Errorf("普通命令不应被拦截: %q（原因：%s）", cmd, reason)
+		}
+	}
+}
+
+// TestOpsAssistantTruncateKeepsUTF8 验证输出截断不会把中文/emoji 切成非法 UTF-8。
+func TestOpsAssistantTruncateKeepsUTF8(t *testing.T) {
+	out := opsAssistantTruncate("a"+strings.Repeat("中", 3000), 6000)
+	if !utf8.ValidString(out) {
+		t.Fatal("截断后的输出包含非法 UTF-8")
+	}
+	if !strings.Contains(out, "输出过长已截断") {
+		t.Fatal("截断提示缺失")
+	}
+}
+
+// TestRunCommandInputTimeoutKillsChildren 验证超时不仅杀掉直接子进程，还会杀掉其派生的子进程，
+// 不会因为孙进程继续持有 stdout 管道而阻塞到命令自然结束。
+func TestRunCommandInputTimeoutKillsChildren(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows 使用 PowerShell 分支，不适用")
+	}
+	start := time.Now()
+	res := runCommandInput(1*time.Second, "", "/bin/sh", "-c", "sleep 5")
+	elapsed := time.Since(start)
+	if res.Code != 124 {
+		t.Errorf("超时退出码 = %d，期望 124", res.Code)
+	}
+	if !errors.Is(res.Err, context.DeadlineExceeded) {
+		t.Errorf("超时错误 = %v，期望 DeadlineExceeded", res.Err)
+	}
+	if elapsed > 3*time.Second {
+		t.Errorf("超时命令耗时 %v，子进程可能未被终止", elapsed)
+	}
+}
+
+// TestValidateSiteProxyURL 验证反向代理地址校验：缺少协议时自动补 http://，
+// 但 ftp://、javascript:、缺少主机等畸形地址必须被拒绝，避免生成损坏的 nginx 配置。
+func TestValidateSiteProxyURL(t *testing.T) {
+	good := []string{
+		"http://127.0.0.1:8080",
+		"https://example.com/path?x=1",
+		"http://[::1]:8080",
+		"localhost:8080",
+	}
+	for _, raw := range good {
+		proxy := normalizeProxy(raw)
+		if herr := validateSitePayload(siteTypeProxy, []string{"example.com"}, "", proxy, nil, "", "", "", "", nil); herr != nil {
+			t.Errorf("合法代理地址 %q 被拒绝（规范化后 %q）: %v", raw, proxy, herr)
+		}
+	}
+	bad := []string{"ftp://x", "javascript:alert(1)", "http://", "http://://x", "http://ftp://x"}
+	for _, raw := range bad {
+		proxy := normalizeProxy(raw)
+		if herr := validateSitePayload(siteTypeProxy, []string{"example.com"}, "", proxy, nil, "", "", "", "", nil); herr == nil {
+			t.Errorf("非法代理地址 %q 应被拒绝（规范化后 %q）", raw, proxy)
+		}
+	}
+}
+
+// TestDockerContainerCmdErrorMapping 验证不存在的容器返回 404 而不是 500。
+func TestDockerContainerCmdErrorMapping(t *testing.T) {
+	herr := dockerContainerCmdError(CmdResult{
+		Code: 1, Stderr: "Error response from daemon: No such container: nope",
+	})
+	if herr.Status != http.StatusNotFound {
+		t.Errorf("不存在容器的状态码 = %d，期望 404", herr.Status)
+	}
+	herr = dockerContainerCmdError(CmdResult{Code: 1, Stderr: "permission denied"})
+	if herr.Status != http.StatusInternalServerError {
+		t.Errorf("其它 Docker 错误的状态码 = %d，期望 500", herr.Status)
+	}
+}
+
+// TestExternalSiteConfigParsing 验证外部 nginx 站点解析：
+//   - root 必须忽略 location 块内的 root 并取 server 级最后一个；
+//   - proxy_pass 只认根路径 location，兼容 = / ~ / ~* / ^~ / 修饰符；
+//   - include 的片段（如 1Panel 反代片段）需要展开后再解析。
+func TestExternalSiteConfigParsing(t *testing.T) {
+	conf := `
+server {
+    listen 80;
+    server_name example.com www.example.com;
+    root /var/www/first;
+    location /.well-known {
+        root /usr/share/nginx/html;
+    }
+    location ^~ / {
+        proxy_pass http://127.0.0.1:8080/backend;
+    }
+    root /var/www/site;
+}
+`
+	if got := parseRootDir(conf); got != "/var/www/site" {
+		t.Errorf("parseRootDir = %q，期望 /var/www/site", got)
+	}
+	if got := parseProxyPass(conf); got != "http://127.0.0.1:8080/backend" {
+		t.Errorf("parseProxyPass（^~ / 修饰符）= %q", got)
+	}
+	for _, mod := range []string{"=", "~", "~*", "^~"} {
+		c := "server {\n location " + mod + " / { proxy_pass http://127.0.0.1:9000; }\n}"
+		if got := parseProxyPass(c); got != "http://127.0.0.1:9000" {
+			t.Errorf("location %s / 的 proxy_pass 未识别: %q", mod, got)
+		}
+	}
+	staticConf := `
+server {
+    root /var/www/site;
+    location ^~ /api/ { proxy_pass http://127.0.0.1:9000; }
+    location / { try_files $uri $uri/ =404; }
+}
+`
+	if got := parseProxyPass(staticConf); got != "" {
+		t.Errorf("子路径 location 的 proxy_pass 不应被视为整站反代，实际 %q", got)
+	}
+
+	dir := t.TempDir()
+	proxyDir := filepath.Join(dir, "proxy")
+	if err := os.MkdirAll(proxyDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(proxyDir, "api.conf"), []byte("location ^~ / { proxy_pass http://127.0.0.1:7000; }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mainPath := filepath.Join(dir, "site.conf")
+	mainConf := "server {\n server_name inc.example.com;\n root /var/www/inc;\n include " + filepath.ToSlash(proxyDir) + "/*.conf;\n}\n"
+	if err := os.WriteFile(mainPath, []byte(mainConf), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	expanded, ok := resolveExternalSiteConf(mainPath)
+	if !ok {
+		t.Fatal("resolveExternalSiteConf 读取失败")
+	}
+	if got := parseProxyPass(expanded); got != "http://127.0.0.1:7000" {
+		t.Errorf("include 片段未展开，parseProxyPass = %q", got)
+	}
+}
+
+// TestTruncateHelpersKeepUTF8 验证所有按字节截断的辅助函数都保持 UTF-8 合法，
+// 避免中文输出被切成替换字符。
+func TestTruncateHelpersKeepUTF8(t *testing.T) {
+	s := strings.Repeat("中", 100)
+	for _, got := range []string{
+		truncateStr(s, 10),
+		truncateTailStr(s, 10),
+		tailText(s, 10),
+		cropText(s, 10),
+		clipText(s, 10),
+		cropHTTPDetail(s),
+	} {
+		if !utf8.ValidString(got) {
+			t.Errorf("截断结果包含非法 UTF-8: %q", got)
+		}
+	}
+	// 尾部截断必须保留真正的末尾内容。
+	tail := truncateTailStr("前缀-中文结尾", 9)
+	if !strings.HasSuffix("前缀-中文结尾", tail) || !utf8.ValidString(tail) {
+		t.Errorf("truncateTailStr 结果异常: %q", tail)
+	}
+}
+
+// TestDecodeOptionalJSON 验证可选请求体解析：空体放行、格式错误必须 400。
+func TestDecodeOptionalJSON(t *testing.T) {
+	var out struct {
+		Enabled *bool `json:"enabled"`
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/x", bytes.NewReader([]byte("{bad")))
+	if err := DecodeOptionalJSON(req, &out); err == nil {
+		t.Fatal("非法 JSON 应返回错误")
+	} else if he, ok := err.(*HTTPError); !ok || he.Status != http.StatusBadRequest {
+		t.Fatalf("非法 JSON 状态码应为 400，实际 %v", err)
+	}
+	req = httptest.NewRequest(http.MethodPost, "/api/x", strings.NewReader(""))
+	if err := DecodeOptionalJSON(req, &out); err != nil {
+		t.Fatalf("空请求体应放行，实际 %v", err)
+	}
+	req = httptest.NewRequest(http.MethodPost, "/api/x", strings.NewReader(`{"enabled":false}`))
+	if err := DecodeOptionalJSON(req, &out); err != nil || out.Enabled == nil || *out.Enabled {
+		t.Fatalf("合法请求体解析失败: %v %+v", err, out)
+	}
+}
+
+// TestHostChrootExecPath 验证容器模式下的可执行文件路径转换：
+// HostWhich 返回容器可见路径（HOST_ROOT 前缀），HostCmd 需要宿主机视角路径。
+func TestHostChrootExecPath(t *testing.T) {
+	if remoteActive() {
+		t.Skip("远程节点不涉及 HOST_ROOT 映射")
+	}
+	root := GetConfig().HostRoot
+	if root == "" {
+		t.Skip("当前测试环境未设置 HOST_ROOT")
+	}
+	got := hostChrootExecPath(filepath.Join(root, "usr", "bin", "mongosh"))
+	if got != "/usr/bin/mongosh" {
+		t.Errorf("hostChrootExecPath = %q，期望 /usr/bin/mongosh", got)
 	}
 }

@@ -743,7 +743,7 @@ func registerLogsRoutes(a *App) {
 		}
 		custom := loadCustomLogs()
 		custom = append(custom, map[string]any{
-			"id": "custom_" + itoa(int(time.Now().Unix())), "name": req.Name,
+			"id": "custom_" + randomHex(8), "name": req.Name,
 			"path": safe, "desc": req.Desc,
 		})
 		if err := WriteJSONFile(DataPath("logs.json"), custom); err != nil {

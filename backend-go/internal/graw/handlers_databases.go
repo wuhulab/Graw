@@ -512,7 +512,9 @@ func mongoEval(conn map[string]any, script string) (string, error) {
 		return "", NewHTTPError(503, "mongosh/mongo CLI 不可用")
 	}
 	args := append(mongoArgs(conn), "--eval", script)
-	res := HostCmd(20*time.Second, bin, args...)
+	// HostCmd 在容器部署下通过 chroot 执行宿主机二进制，必须传宿主机视角路径；
+	// HostWhich 返回的是容器可见路径（带 HOST_ROOT 前缀），直接传会找不到文件。
+	res := HostCmd(20*time.Second, hostChrootExecPath(bin), args...)
 	if res.Code != 0 {
 		return "", fmt.Errorf("%s", strings.TrimSpace(res.Stderr+res.Stdout))
 	}

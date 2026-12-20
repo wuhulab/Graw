@@ -220,6 +220,23 @@ func truncateStr(s string, n int) string {
 	return s[:n]
 }
 
+// truncateTailStr 保留字符串末尾不超过 n 字节，并向前对齐 UTF-8 字符边界。
+// 日志/命令输出的「取尾部」场景（tailText 等）必须用它，直接 s[len(s)-n:]
+// 会把多字节字符切成非法 UTF-8，导致 JSON 响应出现替换字符。
+func truncateTailStr(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	if n <= 0 {
+		return ""
+	}
+	start := len(s) - n
+	for start < len(s) && !utf8.RuneStart(s[start]) {
+		start++
+	}
+	return s[start:]
+}
+
 // loadLoginLogs 读取登录日志；文件缺失或损坏返回 nil（调用方按空表处理）。
 func loadLoginLogs() []LoginLogEntry {
 	var logs []LoginLogEntry

@@ -350,7 +350,9 @@ func registerAIRoutes(a *App) {
 		var req struct {
 			Prompt string `json:"prompt"`
 		}
-		_ = DecodeJSON(r, &req)
+		if derr := DecodeOptionalJSON(r, &req); derr != nil {
+			return derr
+		}
 		var account *aiAccount
 		store := loadAIStore()
 		for i := range store.Accounts {

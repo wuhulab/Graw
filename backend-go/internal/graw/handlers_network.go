@@ -937,8 +937,12 @@ func registerFRPRoutes(a *App) {
 	})
 	a.Post("/api/frp/toggle-proxy/{proxy_id}", perm("frp"), func(w http.ResponseWriter, r *http.Request) error {
 		id := PathParam(r, "proxy_id")
-		var body map[string]any
-		_ = DecodeJSON(r, &body)
+		var req struct {
+			Enabled *bool `json:"enabled"`
+		}
+		if err := DecodeOptionalJSON(r, &req); err != nil {
+			return err
+		}
 		data := loadFRP()
 		proxies := frpClientProxies(data)
 		enabled := false
@@ -948,8 +952,8 @@ func registerFRPRoutes(a *App) {
 				continue
 			}
 			found = true
-			if v, ok := body["enabled"]; ok {
-				p["enabled"] = boolOf(v)
+			if req.Enabled != nil {
+				p["enabled"] = *req.Enabled
 			} else {
 				p["enabled"] = !boolOf(p["enabled"])
 			}
@@ -1727,7 +1731,7 @@ func registerVPNRoutes(a *App) {
 		}
 		s := string(b)
 		if len(s) > 16000 {
-			s = s[len(s)-16000:]
+			s = truncateTailStr(s, 16000)
 		}
 		return WriteJSON(w, 200, map[string]any{"log": s})
 	})

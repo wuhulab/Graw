@@ -903,6 +903,11 @@ func registerPHPVersionRoutes(a *App) {
 		if ver != "" && !phpVersionRe.MatchString(ver) {
 			return NewHTTPError(400, "PHP 版本格式非法（示例：8.2）")
 		}
+		if ver != "" {
+			// fastcgi_pass 使用的是 major.minor 级别的 socket（php8.2-fpm.sock），
+			// 传入 8.2.1 这类完整版本号时归一化，避免生成不存在的 socket 路径。
+			ver = normalizePHPVersion(ver)
+		}
 		sites := loadSites()
 		var site map[string]any
 		for _, s := range sites {
@@ -1081,7 +1086,7 @@ func aggregateAccessLog(text string, days int, domain string) map[string]any {
 			pagePV++
 			clean := strings.Split(reqPath, "?")[0]
 			if len(clean) > 200 {
-				clean = clean[:200]
+				clean = truncateStr(clean, 200)
 			}
 			pages[clean]++
 		}
@@ -1219,7 +1224,7 @@ func wafSafePattern(s string) string {
 	s = strings.ReplaceAll(s, "}", "")
 	s = strings.ReplaceAll(s, "{", "")
 	if len(s) > 200 {
-		s = s[:200]
+		s = truncateStr(s, 200)
 	}
 	return s
 }
@@ -1531,9 +1536,16 @@ func registerWAFRoutes(a *App) {
 		})
 	})
 	a.Post("/api/waf/toggle", perm("sites"), func(w http.ResponseWriter, r *http.Request) error {
-		var body map[string]any
-		_ = DecodeJSON(r, &body)
-		enabled := boolOf(body["enabled"])
+		var req struct {
+			Enabled *bool `json:"enabled"`
+		}
+		if err := DecodeJSON(r, &req); err != nil {
+			return err
+		}
+		if req.Enabled == nil {
+			return NewHTTPError(400, "缺少 enabled 参数")
+		}
+		enabled := *req.Enabled
 		data := loadWAF()
 		data["enabled"] = enabled
 		if err := saveWAF(data); err != nil {

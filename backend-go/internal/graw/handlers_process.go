@@ -54,7 +54,9 @@ func registerProcessRoutes(a *App) {
 		var req struct {
 			Force bool `json:"force"`
 		}
-		_ = DecodeJSON(r, &req)
+		if derr := DecodeOptionalJSON(r, &req); derr != nil {
+			return derr
+		}
 		if remoteActive() {
 			signum := 15
 			if req.Force {

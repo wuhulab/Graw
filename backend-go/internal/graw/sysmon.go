@@ -329,7 +329,7 @@ func collectTemps() []map[string]any {
 			}
 			// 截断超长传感器名（部分 hwmon 路径很长），避免撑爆前端卡片。
 			if len(name) > 48 {
-				name = name[:48]
+				name = truncateStr(name, 48)
 			}
 			out = append(out, map[string]any{
 				"name": name, "value": round1(temp),

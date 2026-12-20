@@ -356,7 +356,9 @@ func registerDBOpsRoutes(a *App) {
 		var req struct {
 			Database string `json:"database"`
 		}
-		_ = DecodeJSON(r, &req)
+		if derr := DecodeOptionalJSON(r, &req); derr != nil {
+			return derr
+		}
 		name := time.Now().Format("20060102_150405") + ".sql"
 		out := filepath.Join(dbBackupDir(str(conn["id"])), name)
 		hostOut := HostVisiblePath(out)
@@ -427,7 +429,9 @@ func registerDBOpsRoutes(a *App) {
 		var req struct {
 			Database string `json:"database"`
 		}
-		_ = DecodeJSON(r, &req)
+		if derr := DecodeOptionalJSON(r, &req); derr != nil {
+			return derr
+		}
 		hostPath := HostVisiblePath(path)
 		switch str(conn["db_type"]) {
 		case "mysql":

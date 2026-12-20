@@ -871,10 +871,7 @@ func installStreamWorker(req appInstallRequest, emit installEvent, taskID string
 		emit(map[string]any{"type": "status", "message": "正在拉取镜像（docker compose pull）..."})
 		rc, out := composeStream(enginePath, []string{"pull"}, emitLog)
 		if rc != 0 {
-			tail := out
-			if len(tail) > 2000 {
-				tail = tail[len(tail)-2000:]
-			}
+			tail := truncateTailStr(out, 2000)
 			warnings = append(warnings, "镜像拉取可能失败（继续尝试启动）:\n"+tail)
 		}
 		emit(map[string]any{"type": "status", "message": "镜像拉取完成，正在启动容器..."})
@@ -919,7 +916,7 @@ func installStreamWorker(req appInstallRequest, emit installEvent, taskID string
 func tailText(text string, max int) string {
 	text = strings.TrimSpace(text)
 	if len(text) > max {
-		return text[len(text)-max:]
+		return truncateTailStr(text, max)
 	}
 	return text
 }

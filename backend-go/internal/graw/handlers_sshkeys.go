@@ -364,11 +364,19 @@ func registerSSHKeyRoutes(a *App) {
 			return NewHTTPError(500, "公钥内容异常")
 		}
 		node := loadNodeStore().Nodes[req.NodeID]
-		if node == nil || str(node["type"]) != "ssh" {
-			return NewHTTPError(400, "目标节点不存在或非 SSH 节点")
+		nodeType := ""
+		if node != nil {
+			nodeType = str(node["type"])
 		}
-		if _, err := sshConnect(node, 10*time.Second); err != nil {
-			return NewHTTPError(400, "目标节点不可达："+err.Error())
+		// 前端节点列表包含本机与 SSH 节点：本机通过 HostShell 部署，
+		// SSH 节点先做连通性测试，避免部署到不可达节点静默失败。
+		if node == nil || (nodeType != "ssh" && nodeType != "local") {
+			return NewHTTPError(400, "目标节点不存在或类型不支持")
+		}
+		if nodeType == "ssh" {
+			if _, err := sshConnect(node, 10*time.Second); err != nil {
+				return NewHTTPError(400, "目标节点不可达："+err.Error())
+			}
 		}
 		cmd := "mkdir -p ~/.ssh && chmod 700 ~/.ssh && " +
 			"grep -qxF " + shellQuote(pub) + " ~/.ssh/authorized_keys 2>/dev/null || " +

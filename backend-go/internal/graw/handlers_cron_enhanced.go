@@ -172,7 +172,7 @@ func runCronTaskNow(task map[string]any) map[string]any {
 		appendNotifyLog(msg, sent, failed)
 	}
 	if len(output) > 8000 {
-		output = output[:8000] + "…"
+		output = truncateStr(output, 8000) + "…"
 	}
 	return map[string]any{
 		"ok": code == 0, "exit_code": code, "attempts": attempts,

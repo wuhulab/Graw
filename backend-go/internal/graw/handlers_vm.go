@@ -108,7 +108,7 @@ func vmDetail(name string) (map[string]any, error) {
 	if xml.Code == 0 {
 		text := xml.Stdout
 		if len(text) > 128*1024 {
-			text = text[:128*1024]
+			text = truncateStr(text, 128*1024)
 		}
 		detail["xml"] = text
 	}
