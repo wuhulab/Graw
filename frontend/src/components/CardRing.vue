@@ -22,9 +22,9 @@ let chart = null                                                 // ECharts 实�
 
 // 使用率配色：<60 绿、<85 橙、否则红
 function getColor(v) {
-  if (v < 60) return '#5cb85c'
-  if (v < 85) return '#f0ad4e'
-  return '#d9534f'
+  if (v < 60) return '#3fb950'
+  if (v < 85) return '#4da3ff'
+  return '#f85149'
 }
 
 // --- 图表初始化 ---

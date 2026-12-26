@@ -131,10 +131,10 @@ onMounted(loadContainers)   // 打开窗口即加载一次容器列表
   font-size: 11px;
   font-weight: 600;
 }
-.status-badge.green { background: rgba(40, 200, 64, 0.15); color: #1d7a2a; }
-.status-badge.red { background: rgba(255, 59, 48, 0.15); color: #c5271e; }
+.status-badge.green { background: rgba(40, 200, 64, 0.15); color: var(--g-text-success); }
+.status-badge.red { background: rgba(255, 59, 48, 0.15); color: var(--g-text-danger); }
 .docker-error {
-  color: #ff3b30;
+  color: var(--g-text-danger);
   padding: 20px;
   text-align: center;
   font-size: 13px;

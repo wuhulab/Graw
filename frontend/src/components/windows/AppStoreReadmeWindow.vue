@@ -175,7 +175,7 @@ onMounted(async () => {
 
 .body { flex: 1; overflow-y: auto; padding: 14px 18px; }
 .center { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--g-text-muted); font-size: 13px; }
-.center.err { color: #b91c1c; }
+.center.err { color: var(--g-text-danger); }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -195,7 +195,7 @@ onMounted(async () => {
 
 .md-body p { margin: 8px 0; }
 
-.md-body a { color: #0969da; text-decoration: none; }
+.md-body a { color: var(--g-text-selected); text-decoration: none; }
 .md-body a:hover { text-decoration: underline; }
 
 .md-body ul, .md-body ol { margin: 8px 0; padding-left: 26px; }
@@ -213,7 +213,7 @@ onMounted(async () => {
   border-radius: 5px;
   font-family: Consolas, "SF Mono", monospace;
   font-size: 12px;
-  color: #cf222e;
+  color: var(--g-text-danger);
 }
 .md-body pre {
   background: var(--g-surface-soft);
@@ -288,5 +288,5 @@ onMounted(async () => {
 .md-body details { margin: 10px 0; }
 .md-body summary { cursor: pointer; font-weight: 600; }
 .md-body sup { font-size: 10px; }
-.md-body mark { background: #fff8c5; color: #1d1d1f; padding: 0 2px; }
+.md-body mark { background: #fff8c5; color: var(--g-text); padding: 0 2px; }
 </style>

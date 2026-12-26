@@ -100,7 +100,7 @@ const option = computed(() => {
   const nameB = isNet ? '下载' : '写入'
   // 图表由 Canvas 绘制，无法读取 CSS 变量：按当前主题切换坐标轴/图例配色
   const dark = settings.theme === 'dark'
-  const axisColor = dark ? '#c9ccd4' : '#0a3d7a'
+  const axisColor = dark ? '#ffffff' : '#000000'
   const axisLineColor = dark ? 'rgba(255, 255, 255, 0.28)' : '#9bb5d8'
   const splitLineColor = dark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(155,181,216,0.4)'
   return {

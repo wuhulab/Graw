@@ -134,7 +134,7 @@ function confirm() {
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 1px;
-  color: #0a84ff;
+  color: var(--g-text-selected);
   margin-bottom: 4px;
 }
 .firstrun-title { font-size: 22px; font-weight: 700; }
@@ -161,10 +161,10 @@ function confirm() {
 .firstrun-option.active {
   border-color: #0a84ff;
   background: rgba(10, 132, 255, 0.1);
-  color: #0a84ff;
+  color: var(--g-text-selected);
 }
 .firstrun-option .opt-name { font-size: 13px; font-weight: 600; color: var(--g-text); }
-.firstrun-option.active .opt-name { color: #0a84ff; }
+.firstrun-option.active .opt-name { color: var(--g-text-selected); }
 .firstrun-option .opt-desc { font-size: 11px; line-height: 1.5; color: var(--g-text-muted); }
 .firstrun-actions {
   display: flex;

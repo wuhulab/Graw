@@ -60,17 +60,22 @@
         font-size: 15px;
         font-weight: 600;
         letter-spacing: 0.5px;
-        color: #5aa9e6;                          /* 淡蓝色（白底上需略深，否则看不清） */
+        color: #0a84ff;                          /* 选中蓝（浅色主题） */
       }
+      html[data-theme="dark"] #boot-splash .bs-logo { color: #4da3ff; }   /* 选中蓝（暗色主题） */
 
       /* 旋转小圈：圆环 + 一段高亮缺口，仅「圈」旋转、文字不旋转 */
       #boot-splash .bs-spinner {
         width: 12px;
         height: 12px;
-        border: 2px solid rgba(90, 169, 230, 0.25);  /* 底环：淡蓝低透明度 */
-        border-top-color: #5aa9e6;                   /* 缺口：同色高亮，形成转动感 */
+        border: 2px solid rgba(10, 132, 255, 0.2);   /* 底环：选中蓝低透明度 */
+        border-top-color: #0a84ff;                   /* 缺口：选中蓝高亮，形成转动感 */
         border-radius: 50%;
         animation: bs-spin 0.8s linear infinite;
+      }
+      html[data-theme="dark"] #boot-splash .bs-spinner {
+        border-color: rgba(77, 163, 255, 0.25);
+        border-top-color: #4da3ff;
       }
 
       /* 语录彩蛋：Graw 前的随机诗句（字号小于品牌字，弱化存在感） */
@@ -78,12 +83,13 @@
         font-size: 12px;
         font-weight: 400;
         letter-spacing: 0;
-        color: #8fa8bf;                              /* 比品牌字更浅的灰蓝 */
+        color: #0a84ff;                              /* 选中蓝（浅色主题） */
         max-width: 320px;                            /* 长句折行限制，避免撑爆右下角 */
         white-space: normal;
         text-align: right;
         line-height: 1.5;
       }
+      html[data-theme="dark"] #boot-splash .bs-quote { color: #4da3ff; }   /* 选中蓝（暗色主题） */
 
       @keyframes bs-spin { to { transform: rotate(360deg); } }
       /* 弱化动效偏好：保留小圈但不旋转 */
@@ -108,7 +114,19 @@
           var quotes = [
             '露从今夜白，月是故乡明',
             '见人初解语呕哑，不肯归眠恋小车',
-            '欲渡黄河冰塞川，将登太行雪满山'
+            '欲渡黄河冰塞川，将登太行雪满山',
+            '和羞走，倚门回首，却把青梅嗅',
+            '兴尽晚回舟，误入藕花深处。争渡，争渡，惊起一滩鸥鹭',
+            '吾家有娇女，皎皎颇白皙。小字为纨素，口齿自清历',
+            '纸上得来终觉浅，绝知此事要躬行',
+            '沉舟侧畔千帆过，病树前头万木春',
+            '千淘万漉虽辛苦，吹尽狂沙始到金',
+            '路漫漫其修远兮，吾将上下而求索',
+            '行到水穷处，坐看云起时',
+            '山重水复疑无路，柳暗花明又一村',
+            '此心安处是吾乡',
+            '人生如逆旅，我亦是行人',
+            '年年岁岁花相似，岁岁年年人不同'
           ]
           var el = document.getElementById('bs-quote')
           if (el) el.textContent = quotes[Math.floor(Math.random() * quotes.length)]

@@ -216,7 +216,7 @@ onMounted(async () => {
 .webhook-box { margin-top: 10px; padding: 8px 10px; background: var(--g-surface-soft); border: 1px dashed var(--g-border-strong); border-radius: 6px; }
 .webhook-box code { font-size: 11px; word-break: break-all; color: var(--g-text); }
 .error-box {
-  color: #b91c1c;
+  color: var(--g-text-danger);
   font-size: 12.5px;
   background: #fef2f2;
   border: 1px solid #fecaca;

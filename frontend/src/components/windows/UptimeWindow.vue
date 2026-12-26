@@ -214,8 +214,8 @@ onMounted(loadAll)   // 打开即拉一次监控项列表
 .toolbar { display: flex; align-items: center; gap: 10px; margin: 0 -10px 10px 0; flex-wrap: wrap; justify-content: space-between; }
 .global-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-.status-badge.ok { background: #d1fae5; color: #065f46; }
-.status-badge.down { background: #fee2e2; color: #b91c1c; }
+.status-badge.ok { background: #d1fae5; color: var(--g-text-success); }
+.status-badge.down { background: #fee2e2; color: var(--g-text-danger); }
 .hint { color: var(--g-text-muted); font-size: 12px; }
 .toolbar-actions { display: flex; gap: 8px; }
 .table-toolbar { display: flex; align-items: center; justify-content: flex-end; margin-bottom: 8px; }
@@ -235,12 +235,12 @@ tbody tr:hover { background: var(--g-surface-muted); }
 .btn.mini { padding: 3px 8px; font-size: 11.5px; }
 .btn.primary { background: var(--g-strong); color: #fff; border-color: #111827; }
 .btn.primary:hover:not(:disabled) { background: var(--g-strong); }
-.danger-text { color: #b91c1c; }
+.danger-text { color: var(--g-text-danger); }
 
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
-.badge.ok { background: #d1fae5; color: #065f46; }
+.badge.ok { background: #d1fae5; color: var(--g-text-success); }
 .badge.off { background: var(--g-surface-soft); color: var(--g-text-muted); }
-.badge.danger { background: #fee2e2; color: #b91c1c; font-weight: 600; }
+.badge.danger { background: #fee2e2; color: var(--g-text-danger); font-weight: 600; }
 
 .empty { text-align: center; color: var(--g-text-muted); padding: 40px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 </style>

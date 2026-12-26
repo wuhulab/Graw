@@ -64,5 +64,5 @@ async function importKey() {
 <style scoped>
 .import-key-window { padding: 14px; overflow-y: auto; }
 .mono-area { font-family: ui-monospace, Menlo, Consolas, monospace; }
-.error-box { color: #b91c1c; font-size: 12.5px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; word-break: break-all; }
+.error-box { color: var(--g-text-danger); font-size: 12.5px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; word-break: break-all; }
 </style>

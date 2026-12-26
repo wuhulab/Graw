@@ -28,7 +28,7 @@
       <template v-if="shunxChecked && shunx.enabled && !shunx.matched">
         <div class="login-title">ShunX</div>
         <div class="login-subtitle">{{ $t('login.shunxGate') }}</div>
-        <div class="hint" style="background:rgba(255,59,48,0.08);border-color:rgba(255,59,48,0.2);color:#c0392b;">
+        <div class="hint" style="background:rgba(255,59,48,0.08);border-color:rgba(255,59,48,0.2);color:var(--g-text-danger);">
           {{ $t('login.shunxHint') }}
         </div>
       </template>
@@ -472,12 +472,12 @@ async function handleChangePassword() {
 
 .hint.danger {
   background: rgba(255, 59, 48, 0.08);
-  color: #c0392b;
+  color: var(--g-text-danger);
   border-color: rgba(255, 59, 48, 0.2);
 }
 
 .error {
-  color: #c0392b;
+  color: var(--g-text-danger);
   font-size: 12px;
   background: rgba(255, 59, 48, 0.08);
   border: 1px solid rgba(255, 59, 48, 0.2);

@@ -405,12 +405,12 @@ th { background: var(--g-surface-muted); position: sticky; top: 0; }
 .site-row:hover { background: var(--g-surface-muted); }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; }
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; margin-right: 4px; }
-.badge.ok { background: #d1fae5; color: #065f46; }
-.badge.warn { background: #fef3c7; color: #92400e; }
+.badge.ok { background: #d1fae5; color: var(--g-text-success); }
+.badge.warn { background: #fee2e2; color: var(--g-text-danger); }
 .badge.off { background: var(--g-surface-soft); color: var(--g-text-muted); }
-.badge.maint { background: #fde68a; color: #92400e; }
-.type-badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; background: #eef2ff; color: #4338ca; }
-.tag-1p { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 6px; font-size: 10px; background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; white-space: nowrap; }
+.badge.maint { background: #fee2e2; color: var(--g-text-danger); }
+.type-badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; background: #e6f4ff; color: var(--g-text-selected); }
+.tag-1p { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 6px; font-size: 10px; background: #e6f4ff; color: var(--g-text-selected); border: 1px solid rgba(10, 132, 255, 0.35); white-space: nowrap; }
 
 /* 右键菜单 */
 .empty { text-align: center; color: var(--g-text-muted); padding: 24px; }

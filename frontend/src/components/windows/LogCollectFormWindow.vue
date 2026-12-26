@@ -86,7 +86,7 @@ async function save() {
 <style scoped>
 .logcollect-form-window { padding: 14px; display: flex; flex-direction: column; gap: 2px; }
 .error-box {
-  color: #b91c1c;
+  color: var(--g-text-danger);
   font-size: 12.5px;
   background: #fef2f2;
   border: 1px solid #fecaca;

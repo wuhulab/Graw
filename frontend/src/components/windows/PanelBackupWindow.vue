@@ -231,10 +231,10 @@ onMounted(loadAll)
 .panelbackup-window { padding: 0 10px 10px 0; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; }
 .toolbar { display: flex; align-items: center; gap: 10px; margin: 0 -10px 10px 0; flex-wrap: wrap; justify-content: space-between; }
 .global-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #dbeafe; color: #1e40af; }
+.status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e6f4ff; color: var(--g-text-selected); }
 .hint { color: var(--g-text-muted); font-size: 12px; }
 .toolbar-actions { display: flex; gap: 8px; }
-.warn-box { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; margin-bottom: 10px; font-size: 12px; color: #7f1d1d; line-height: 1.6; }
+.warn-box { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; margin-bottom: 10px; font-size: 12px; color: var(--g-text-danger); line-height: 1.6; }
 .upload-btn { cursor: pointer; position: relative; }
 .upload-btn.disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -252,15 +252,15 @@ tbody tr:hover { background: var(--g-surface-muted); }
 .btn.mini { padding: 3px 8px; font-size: 11.5px; }
 .btn.primary { background: var(--g-strong); color: #fff; border-color: #111827; }
 .btn.primary:hover:not(:disabled) { background: var(--g-strong); }
-.danger-text { color: #b91c1c; }
+.danger-text { color: var(--g-text-danger); }
 
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
-.badge.ok { background: #d1fae5; color: #065f46; }
-.badge.warn { background: #fed7aa; color: #9a3412; }
+.badge.ok { background: #d1fae5; color: var(--g-text-success); }
+.badge.warn { background: #fee2e2; color: var(--g-text-danger); }
 
 .empty { text-align: center; color: var(--g-text-muted); padding: 40px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 
 .msg { font-size: 12.5px; margin-top: 10px; }
-.msg.ok { color: #065f46; }
-.msg.err { color: #b91c1c; }
+.msg.ok { color: var(--g-text-success); }
+.msg.err { color: var(--g-text-danger); }
 </style>

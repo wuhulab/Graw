@@ -52,7 +52,7 @@
           <tr v-for="u in users" :key="u.username" @contextmenu.prevent="onContextMenu($event, u)">
             <td>
               <span style="font-family: ui-monospace, monospace; font-weight:600;">{{ u.username }}</span>
-              <span v-if="u.username === currentUser" style="color:#0a84ff; font-size:11px; margin-left:6px;">{{ $t('users.me') }}</span>
+              <span v-if="u.username === currentUser" style="color:var(--g-text-selected); font-size:11px; margin-left:6px;">{{ $t('users.me') }}</span>
             </td>
             <td>
               <span :class="['role-pill', u.role]">{{ u.role === 'admin' ? $t('users.admin') : $t('users.user') }}</span>
@@ -61,13 +61,13 @@
               <!-- 模块权限：null/缺失 = 全量（完整管理员）；数组 = 受限管理员白名单 -->
               <span v-if="u.role !== 'admin'" style="color:var(--g-text-muted);">-</span>
               <span v-else-if="u.perms == null" style="color:var(--g-text);">{{ $t('users.permAll') }}</span>
-              <span v-else :title="(u.perms || []).map(permLabel).join('、')" style="color:#c0392b;">
+              <span v-else :title="(u.perms || []).map(permLabel).join('、')" style="color:var(--g-text-danger);">
                 {{ $t('users.permCount', { count: (u.perms || []).length }) }}
               </span>
             </td>
             <td>
-              <span v-if="u.must_change_password" style="color:#c0392b; font-size:11px;">{{ $t('users.mustChange') }}</span>
-              <span v-else style="color:#67c23a; font-size:11px;">{{ $t('users.normal') }}</span>
+              <span v-if="u.must_change_password" style="color:var(--g-text-danger); font-size:11px;">{{ $t('users.mustChange') }}</span>
+              <span v-else style="color:var(--g-text-success); font-size:11px;">{{ $t('users.normal') }}</span>
             </td>
             <td style="font-size:11px; color:var(--g-text-muted);">{{ formatTime(u.created_at) }}</td>
           </tr>
@@ -494,7 +494,7 @@ onUnmounted(() => {
   background: none;
   padding: 0;
   font-size: 11px;
-  color: #0a84ff;
+  color: var(--g-text-selected);
   cursor: pointer;
   font-family: inherit;
 }
@@ -513,7 +513,7 @@ onUnmounted(() => {
 
 .menu-item { padding: 8px 12px; font-size: 12px; cursor: pointer; }
 .menu-item:hover { background: var(--g-surface-soft); }
-.menu-item.danger { color: #c0392b; }
+.menu-item.danger { color: var(--g-text-danger); }
 .context-menu {
   position: fixed;
   background: var(--g-surface);
@@ -592,7 +592,7 @@ onUnmounted(() => {
 }
 
 .error {
-  color: #c0392b;
+  color: var(--g-text-danger);
   font-size: 12px;
   background: rgba(255, 59, 48, 0.08);
   border: 1px solid rgba(255, 59, 48, 0.2);

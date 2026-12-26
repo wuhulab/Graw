@@ -151,19 +151,19 @@ onMounted(refreshNodes)
 .duration-text { margin-left: auto; font-size: 11px; color: var(--g-text-muted); }
 .no-ctr { font-size: 12px; color: var(--g-text-muted); padding: 4px 0; }
 .ctr-row { display: flex; align-items: center; gap: 6px; padding: 2px 0; font-size: 12px; }
-.ctr-detail { font-size: 11px; color: #c0392b; margin-left: 8px; }
+.ctr-detail { font-size: 11px; color: var(--g-text-danger); margin-left: 8px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
-.dot.ok { background: #27ae60; }
-.dot.fail { background: #c0392b; }
-.ok-text { color: #27ae60; font-size: 12px; }
-.fail-text { color: #c0392b; font-size: 12px; }
+.dot.ok { background: var(--g-text-success); }
+.dot.fail { background: var(--g-text-danger); }
+.ok-text { color: var(--g-text-success); font-size: 12px; }
+.fail-text { color: var(--g-text-danger); font-size: 12px; }
 .out {
-  background: #0f1722; color: #d7e3f4; border-radius: 4px; padding: 8px;
+  background: #0f1722; color: #ffffff; border-radius: 4px; padding: 8px;
   font-family: Consolas, monospace; font-size: 12px; white-space: pre-wrap;
   word-break: break-all; max-height: 180px; overflow: auto; margin-top: 6px;
 }
 .err {
-  background: #33120f; color: #ffb3a8; border-radius: 4px; padding: 8px;
+  background: #33120f; color: #f85149; border-radius: 4px; padding: 8px;
   font-family: Consolas, monospace; font-size: 12px; white-space: pre-wrap;
   word-break: break-all; max-height: 120px; overflow: auto; margin-top: 6px;
 }

@@ -149,7 +149,7 @@ function logout() {
 .warn {
   font-size: 12px;
   line-height: 1.6;
-  color: #b45309;
+  color: var(--g-text-danger);
   background: rgba(255, 159, 10, 0.1);
   border: 1px solid rgba(255, 159, 10, 0.3);
   border-radius: 8px;
@@ -202,7 +202,7 @@ function logout() {
 }
 
 .error {
-  color: #c0392b;
+  color: var(--g-text-danger);
   font-size: 12px;
   background: rgba(255, 59, 48, 0.08);
   border: 1px solid rgba(255, 59, 48, 0.2);
@@ -212,7 +212,7 @@ function logout() {
 }
 
 .success {
-  color: #0a7d3b;
+  color: var(--g-text-success);
   font-size: 12px;
   background: rgba(10, 132, 255, 0.08);
   border: 1px solid rgba(10, 132, 255, 0.25);

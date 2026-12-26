@@ -23,7 +23,7 @@
     </div>
     <div style="flex:1; overflow:auto; padding:12px;">
       <div v-if="loading" class="empty">{{ $t('containerdetail.loading') }}</div>
-      <div v-else-if="error" class="empty" style="color:#b91c1c;">{{ error }}</div>
+      <div v-else-if="error" class="empty" style="color:var(--g-text-danger);">{{ error }}</div>
       <div v-else-if="info" class="detail-grid">
         <div class="detail-card">
           <div class="detail-label">{{ $t('containerdetail.createdAt') }}</div>
@@ -160,9 +160,8 @@ function formatBytes(bytes) {
 // CPU 使用率配色：≥80% 红 / ≥50% 琥珀 / 其余绿
 function cpuColor(pct) {
   const v = Number(pct) || 0
-  if (v >= 80) return '#b91c1c'
-  if (v >= 50) return '#b45309'
-  return '#2a8f3c'
+  if (v >= 50) return 'var(--g-text-danger)'
+  return 'var(--g-text-success)'
 }
 
 onMounted(load)   // 打开窗口即加载详情

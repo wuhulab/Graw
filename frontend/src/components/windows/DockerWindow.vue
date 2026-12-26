@@ -87,7 +87,7 @@
                 <div style="font-size:10px;color:var(--g-text-muted);">{{ c.id }}</div>
               </td>
               <td>{{ c.image }}</td>
-              <td><span :style="{ color: c.state === 'running' ? '#2a8f3c' : '#a04040' }">{{ c.state }}</span></td>
+              <td><span :style="{ color: c.state === 'running' ? 'var(--g-text-success)' : 'var(--g-text-danger)' }">{{ c.state }}</span></td>
               <td>
                 <template v-if="c.state === 'running'">
                   <span :style="{ color: cpuColor(c.cpu_percent) }">{{ c.cpu_percent }}%</span>
@@ -166,7 +166,7 @@
               </td>
               <td style="font-size:11px;">{{ p.services.join(', ') || '-' }}</td>
               <td>
-                <span :style="{ color: p.running === p.total && p.total > 0 ? '#2a8f3c' : '#a04040' }">
+                <span :style="{ color: p.running === p.total && p.total > 0 ? 'var(--g-text-success)' : 'var(--g-text-danger)' }">
                   {{ p.running }}/{{ p.total }}
                 </span>
                 <span v-if="p.total === 0" style="color:var(--g-text-muted);">未运行</span>
@@ -1036,9 +1036,8 @@ async function menuCommit() {
 // CPU/内存使用率配色：≥80% 红、≥50% 橙、否则绿
 function cpuColor(pct) {
   const v = Number(pct) || 0
-  if (v >= 80) return '#b91c1c'    // 高负载用红色警示
-  if (v >= 50) return '#b45309'
-  return '#2a8f3c'
+  if (v >= 50) return 'var(--g-text-danger)'   // 中高负载统一用红色警示
+  return 'var(--g-text-success)'
 }
 
 // 内存条宽度：限制在 0~100%
@@ -1112,14 +1111,14 @@ onDeactivated(() => {
 .empty { text-align: center; color: var(--g-text-muted); padding: 40px; }
 .mem-bar { width: 120px; height: 5px; background: var(--g-border); border-radius: 3px; margin-top: 3px; overflow: hidden; }
 .mem-fill { height: 100%; border-radius: 3px; transition: width 0.4s; }
-.star-on { color: #d97706; }
+.star-on { color: var(--g-text-danger); }
 .keep-toggle {
   display: inline-block; cursor: pointer; user-select: none; font-size: 11px;
   padding: 1px 7px; border: 1px solid var(--g-border); border-radius: 10px; color: var(--g-text-muted);
 }
-.keep-toggle.kept { color: #b45309; border-color: #f59e0b; background: #fffbeb; font-weight: 600; }
+.keep-toggle.kept { color: var(--g-text-danger); border-color: #f59e0b; background: #fee2e2; font-weight: 600; }
 .btn.sm { padding: 2px 8px; font-size: 11px; margin-right: 4px; }
-.btn.sm.danger { color: #b91c1c; }
+.btn.sm.danger { color: var(--g-text-danger); }
 .btn.primary { background: var(--g-strong); color: #fff; border-color: #0a3d7a; }
 
 /* 配置视图 */
@@ -1130,7 +1129,7 @@ onDeactivated(() => {
 .config-title { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
 .config-path { font-size: 11px; color: var(--g-text-muted); margin-bottom: 10px; font-family: Consolas, monospace; }
 .config-warn {
-  font-size: 12px; color: #b45309; background: #fef3c7; border: 1px solid #fde68a;
+  font-size: 12px; color: var(--g-text-danger); background: #fee2e2; border: 1px solid #fde68a;
   border-radius: 6px; padding: 6px 10px; margin-bottom: 12px;
 }
 .cfg-row { margin: 10px 0; }
@@ -1141,8 +1140,8 @@ onDeactivated(() => {
   border: 1px solid var(--g-border-strong); border-radius: 6px; font-size: 12.5px; box-sizing: border-box;
 }
 .cfg-actions { display: flex; gap: 8px; margin-top: 14px; }
-.cfg-msg { margin-top: 10px; font-size: 12px; color: #2a8f3c; }
-.cfg-msg.err { color: #b91c1c; }
+.cfg-msg { margin-top: 10px; font-size: 12px; color: var(--g-text-success); }
+.cfg-msg.err { color: var(--g-text-danger); }
 
 .context-menu {
   position: fixed; background: var(--g-surface); border: 1px solid var(--g-border);
@@ -1152,7 +1151,7 @@ onDeactivated(() => {
 .menu-header { padding: 8px 14px; font-size: 12px; font-weight: 600; color: var(--g-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
 .menu-item { padding: 8px 14px; font-size: 12.5px; cursor: pointer; color: var(--g-text); }
 .menu-item:hover { background: var(--g-surface-soft); }
-.menu-item.danger { color: #b91c1c; }
+.menu-item.danger { color: var(--g-text-danger); }
 .menu-item.danger:hover { background: #fef2f2; }
 .menu-divider { height: 1px; background: var(--g-border); margin: 4px 0; }
 
@@ -1162,6 +1161,6 @@ onDeactivated(() => {
 .note-title { font-weight: 600; margin-bottom: 10px; }
 .note-textarea { width: 100%; height: 140px; resize: vertical; padding: 8px; border: 1px solid var(--g-border-strong); border-radius: 6px; font-size: 13px; box-sizing: border-box; }
 .note-input { width: 100%; padding: 8px; border: 1px solid var(--g-border-strong); border-radius: 6px; font-size: 13px; box-sizing: border-box; font-family: inherit; }
-.err-text { color: #b91c1c; font-size: 12px; margin-top: 8px; }
+.err-text { color: var(--g-text-danger); font-size: 12px; margin-top: 8px; }
 .note-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 </style>

@@ -126,15 +126,15 @@ onMounted(load)
 .vm-window { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
 .toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--g-border); }
 .hint { font-size: 11.5px; color: var(--g-text-muted); }
-.err { color: #b91c1c; font-size: 12px; }
+.err { color: var(--g-text-danger); font-size: 12px; }
 .tbl { flex: 1; width: 100%; border-collapse: collapse; font-size: 12px; overflow: auto; }
 .tbl th, .tbl td { border-bottom: 1px solid var(--g-border); padding: 7px 8px; text-align: left; }
 .tbl th { color: var(--g-text-muted); font-weight: 600; position: sticky; top: 0; background: var(--g-surface); }
-.link { border: none; background: transparent; color: #2563eb; cursor: pointer; padding: 0; font-size: 12.5px; }
+.link { border: none; background: transparent; color: var(--g-text-selected); cursor: pointer; padding: 0; font-size: 12.5px; }
 .state { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--g-surface-soft); }
-.state.ok { background: #ecfdf5; color: #047857; }
-.state.warn { background: #fffbeb; color: #b45309; }
-.state.off { background: #fef2f2; color: #b91c1c; }
+.state.ok { background: #ecfdf5; color: var(--g-text-success); }
+.state.warn { background: #fee2e2; color: var(--g-text-danger); }
+.state.off { background: #fef2f2; color: var(--g-text-danger); }
 .empty { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--g-text-muted); font-size: 13px; padding: 30px; }
 .muted { color: var(--g-text-muted); text-align: center; }
 .mask { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: flex; align-items: center; justify-content: center; z-index: 80; padding: 24px; }
@@ -145,5 +145,5 @@ onMounted(load)
 .kv { display: flex; gap: 10px; font-size: 12px; }
 .kv span:first-child { width: 90px; color: var(--g-text-muted); }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.xml { background: #0f1722; color: #d7e3f4; border-radius: 8px; padding: 8px; font-size: 11px; max-height: 420px; overflow: auto; white-space: pre-wrap; margin: 0; }
+.xml { background: #0f1722; color: #ffffff; border-radius: 8px; padding: 8px; font-size: 11px; max-height: 420px; overflow: auto; white-space: pre-wrap; margin: 0; }
 </style>

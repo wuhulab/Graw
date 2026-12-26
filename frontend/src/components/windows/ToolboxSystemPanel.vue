@@ -158,8 +158,8 @@ onMounted(load)
 <style scoped>
 .sys-panel { padding: 10px; height: 100%; overflow: auto; box-sizing: border-box; }
 .toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.msg { font-size: 12px; color: #047857; }
-.err { font-size: 12px; color: #b91c1c; }
+.msg { font-size: 12px; color: var(--g-text-success); }
+.err { font-size: 12px; color: var(--g-text-danger); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
 .card { border: 1px solid var(--g-border); border-radius: 10px; background: var(--g-surface); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .title { font-weight: 700; font-size: 13px; }
@@ -170,5 +170,5 @@ onMounted(load)
 .hosts { min-height: 200px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .hint { font-size: 11.5px; color: var(--g-text-muted); }
-.out { background: #0f1722; color: #d7e3f4; border-radius: 8px; padding: 8px; font-size: 11.5px; max-height: 160px; overflow: auto; white-space: pre-wrap; margin: 0; }
+.out { background: #0f1722; color: #ffffff; border-radius: 8px; padding: 8px; font-size: 11.5px; max-height: 160px; overflow: auto; white-space: pre-wrap; margin: 0; }
 </style>

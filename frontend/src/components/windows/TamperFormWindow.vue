@@ -181,7 +181,7 @@ async function save() {
 <style scoped>
 .tamper-form-window { padding: 14px; overflow-y: auto; }
 .error-box {
-  color: #b91c1c;
+  color: var(--g-text-danger);
   font-size: 12.5px;
   background: #fef2f2;
   border: 1px solid #fecaca;

@@ -22,7 +22,7 @@
         {{ $t('protection.dockerUnavailableDetail', { reason: dockerReason }) }}
       </div>
       <div v-else-if="dockerWarnings.length === 0" class="empty">
-        <ShieldCheck :size="40" style="color:#2a8f3c;" />
+        <ShieldCheck :size="40" style="color:var(--g-text-success);" />
         <div>{{ $t('protection.dockerNoRisks') }}</div>
       </div>
       <div v-else class="table-wrap">
@@ -67,7 +67,7 @@
 
       <h4>{{ $t('protection.uncoveredTitle') }}</h4>
       <div v-if="uncoveredDb.length === 0" class="empty">
-        <ShieldCheck :size="40" style="color:#2a8f3c;" />
+        <ShieldCheck :size="40" style="color:var(--g-text-success);" />
         <div>{{ $t('protection.noUnbackedFiles') }}</div>
       </div>
       <div v-else class="table-wrap">
@@ -110,7 +110,7 @@
     <!-- ============ 标签页三：忽略列表 ============ -->
     <div v-if="tab === 'ignored'" class="tab-body">
       <div v-if="ignoredList.length === 0" class="empty">
-        <ShieldCheck :size="40" style="color:#2a8f3c;" />
+        <ShieldCheck :size="40" style="color:var(--g-text-success);" />
         <div>{{ $t('protection.noIgnores') }}</div>
       </div>
       <div v-else class="table-wrap">
@@ -170,8 +170,8 @@
         <div class="danger-box">
           <p><b>{{ $t('protection.ignoreDescription') }}</b></p>
           <p class="mono">{{ ignoreTarget?.label }}</p>
-          <p>{{ $t('protection.ignoreWarning1') }}<b>{{ $t('protection.ignoreWarningBold1') }}</b>{{ $t('protection.ignoreWarning2') }}<b style="color:#b91c1c;">{{ $t('protection.ignoreWarningBold2') }}</b>{{ $t('protection.ignoreWarning3') }}</p>
-          <p><b style="color:#b91c1c;">{{ $t('protection.prodWarning') }}</b></p>
+          <p>{{ $t('protection.ignoreWarning1') }}<b>{{ $t('protection.ignoreWarningBold1') }}</b>{{ $t('protection.ignoreWarning2') }}<b style="color:var(--g-text-danger);">{{ $t('protection.ignoreWarningBold2') }}</b>{{ $t('protection.ignoreWarning3') }}</p>
+          <p><b style="color:var(--g-text-danger);">{{ $t('protection.prodWarning') }}</b></p>
         </div>
 
         <!-- 忽略模式选择 -->
@@ -576,17 +576,17 @@ tbody tr:hover { background: var(--g-surface-muted); }
 .reason { min-width: 260px; }
 
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
-.badge.ok { background: #d1fae5; color: #065f46; }
+.badge.ok { background: #d1fae5; color: var(--g-text-success); }
 .badge.off { background: var(--g-surface-soft); color: var(--g-text-muted); }
-.badge.warn { background: #fed7aa; color: #9a3412; }
-.badge.danger { background: #fee2e2; color: #b91c1c; font-weight: 600; }
+.badge.warn { background: #fee2e2; color: var(--g-text-danger); }
+.badge.danger { background: #fee2e2; color: var(--g-text-danger); font-weight: 600; }
 
 .empty {
   text-align: center; color: var(--g-text-muted); padding: 40px 20px;
   display: flex; flex-direction: column; align-items: center; gap: 10px;
 }
 .empty.small { padding: 20px; }
-.warn-text { color: #b91c1c; }
+.warn-text { color: var(--g-text-danger); }
 
 /* 右键菜单 */
 .context-menu {
@@ -596,7 +596,7 @@ tbody tr:hover { background: var(--g-surface-muted); }
 }
 .menu-item { padding: 8px 14px; font-size: 12.5px; cursor: pointer; color: var(--g-text); }
 .menu-item:hover { background: var(--g-surface-soft); }
-.menu-item.danger { color: #b91c1c; }
+.menu-item.danger { color: var(--g-text-danger); }
 .menu-item.danger:hover { background: #fef2f2; }
 .menu-divider { height: 1px; background: var(--g-border); margin: 4px 0; }
 
@@ -614,12 +614,12 @@ tbody tr:hover { background: var(--g-surface-muted); }
 .modal { background: var(--g-surface); border-radius: 12px; padding: 18px; width: 520px; max-width: 92vw; box-shadow: 0 10px 30px rgba(0,0,0,0.18); }
 .modal.wide { width: 600px; }
 .modal h3 { margin: 0 0 12px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
-.danger-title { color: #b91c1c; }
+.danger-title { color: var(--g-text-danger); }
 .modal-desc { margin: 6px 0; color: var(--g-text); font-size: 13px; }
 .modal-list { margin: 8px 0 12px; padding-left: 18px; color: var(--g-text); font-size: 13px; line-height: 1.7; }
 .danger-box {
   background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px;
-  padding: 12px 14px; font-size: 13px; color: #7f1d1d; line-height: 1.7;
+  padding: 12px 14px; font-size: 13px; color: var(--g-text-danger); line-height: 1.7;
 }
 .danger-box p { margin: 4px 0; }
 
@@ -635,7 +635,7 @@ tbody tr:hover { background: var(--g-surface-muted); }
 .ignore-option.active.danger { border-color: #dc2626; }
 .ignore-option input[type=radio] { margin-top: 2px; }
 .opt-title { font-weight: 600; color: var(--g-text); font-size: 13px; }
-.ignore-option.active.danger .opt-title { color: #b91c1c; }
+.ignore-option.active.danger .opt-title { color: var(--g-text-danger); }
 .opt-desc { color: var(--g-text-muted); margin-top: 2px; }
 
 .confirm-row { display: flex; align-items: flex-start; gap: 8px; margin: 14px 0 4px; font-size: 13px; color: var(--g-text); cursor: pointer; }

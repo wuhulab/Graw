@@ -134,5 +134,5 @@ async function submit() {
 .inp, .area { padding: 6px 8px; border: 1px solid var(--g-border); border-radius: 8px; background: var(--g-surface); color: var(--g-text); font-size: 12px; }
 .area { min-height: 56px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.err { color: #b91c1c; font-size: 12px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 6px 8px; }
+.err { color: var(--g-text-danger); font-size: 12px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 6px 8px; }
 </style>

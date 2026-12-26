@@ -213,7 +213,7 @@
 
         <!-- 当前管理主机 -->
         <div class="row" style="gap:8px;">
-          <span class="status-dot" style="background:#0a7d3b;"></span>
+          <span class="status-dot" style="background:var(--g-text-success);"></span>
           <span style="font-size:12px;color:var(--g-text);">{{ $t('nodes.currentLabel') }}</span>
           <span style="font-size:12px;font-weight:600;color:var(--g-text);">{{ current.name || currentId }}</span>
           <span :class="['tag', current.type === 'ssh' ? 'tag-remote' : 'tag-local']">{{ current.type === 'ssh' ? $t('nodes.remoteBadge') : $t('nodes.localBadge') }}</span>
@@ -431,7 +431,7 @@
               style="width:120px;height:120px;border-radius:6px;margin-bottom:8px;"
               @error="otpUriQrFail = true"
             />
-            <div v-if="otpUriQrFail" class="hint" style="color:#92400e;">无法加载二维码（离线），请手动添加：</div>
+            <div v-if="otpUriQrFail" class="hint" style="color:var(--g-text-danger);">无法加载二维码（离线），请手动添加：</div>
             <div class="mono" style="font-size:12px;word-break:break-all;">密钥：<code>{{ otpSecret }}</code></div>
             <div class="mono" style="font-size:11px;color:var(--g-text-muted);word-break:break-all;margin-top:4px;">{{ otpUri }}</div>
             <div class="row" style="margin-top:10px;">
@@ -1723,10 +1723,10 @@ async function clearEntryNow() {
 .choice-card.active {
   border-color: #0a84ff;
   background: rgba(10, 132, 255, 0.08);
-  color: #0a84ff;
+  color: var(--g-text-selected);
 }
 .choice-card .choice-name { font-size: 12.5px; font-weight: 600; color: var(--g-text); }
-.choice-card.active .choice-name { color: #0a84ff; }
+.choice-card.active .choice-name { color: var(--g-text-selected); }
 .choice-card .choice-desc { font-size: 11px; line-height: 1.5; color: var(--g-text-muted); }
 
 /* 下拉选择：与原输入框一致的圆角与聚焦效果 */
@@ -1824,8 +1824,8 @@ async function clearEntryNow() {
   border-radius: 50%;
   display: inline-block;
 }
-.status-dot.on { background: #0a7d3b; }
-.status-dot.off { background: #c0392b; }
+.status-dot.on { background: var(--g-text-success); }
+.status-dot.off { background: var(--g-text-danger); }
 input {
   width: 100%;
   padding: 8px 10px;
@@ -1876,12 +1876,12 @@ input:focus {
   padding: 6px 8px;
 }
 .msg.ok {
-  color: #0a7d3b;
+  color: var(--g-text-success);
   background: rgba(10,132,255,0.08);
   border: 1px solid rgba(10,132,255,0.25);
 }
 .msg.err {
-  color: #c0392b;
+  color: var(--g-text-danger);
   background: rgba(255,59,48,0.08);
   border: 1px solid rgba(255,59,48,0.2);
 }
@@ -1902,11 +1902,11 @@ input:focus {
   flex-shrink: 0;
 }
 .tag-local {
-  color: #0a7d3b;
+  color: var(--g-text-success);
   background: rgba(10,125,59,0.12);
 }
 .tag-remote {
-  color: #0a84ff;
+  color: var(--g-text-selected);
   background: rgba(10,132,255,0.12);
 }
 .tag-current {
@@ -1914,8 +1914,8 @@ input:focus {
   background: #0a84ff;
 }
 .tag-agenty {
-  color: #7a3ce8;
-  background: rgba(122,60,232,0.12);
+  color: var(--g-text-selected);
+  background: rgba(10,132,255,0.12);
 }
 .btn-mini {
   padding: 3px 10px;
@@ -1936,18 +1936,18 @@ input:focus {
 }
 .about-version-val {
   font-weight: 600;
-  color: #0a84ff;
+  color: var(--g-text-selected);
 }
 /* 版本更新提示 */
 .update-hint {
   margin-left: 6px;
   font-size: 11px;
-  color: #e5484d;
+  color: var(--g-text-danger);
 }
 .update-latest {
   margin-left: 6px;
   font-size: 11px;
-  color: #0a7d3b;
+  color: var(--g-text-success);
 }
 .btn-update {
   margin-left: 8px;
@@ -1986,7 +1986,7 @@ input:focus {
 }
 .about-url {
   font-size: 11px;
-  color: #0a84ff;
+  color: var(--g-text-selected);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

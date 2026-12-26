@@ -633,7 +633,7 @@ h4 { margin: 8px 0 8px; font-size: 13px; }
 .clamp { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .iconbtn { border: none; background: transparent; cursor: pointer; font-size: 12px; color: var(--g-text-muted); }
-.iconbtn.danger { color: #c0392b; }
+.iconbtn.danger { color: var(--g-text-danger); }
 
 .modal-overlay { position: fixed; inset: 0; background: var(--g-overlay); display: flex; align-items: center; justify-content: center; z-index: 1000; }
 .modal { background: var(--g-surface); border-radius: 12px; padding: 18px; width: 420px; max-width: 92vw;
@@ -641,7 +641,7 @@ h4 { margin: 8px 0 8px; font-size: 13px; }
 .modal.wide { width: 760px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 
-.preview { background: var(--g-code-bg); color: #cbd5e1; padding: 12px; border-radius: 8px;
+.preview { background: var(--g-code-bg); color: #ffffff; padding: 12px; border-radius: 8px;
   font-size: 12px; white-space: pre-wrap; max-height: 60vh; overflow: auto; }
 
 .bars { display: flex; flex-direction: column; gap: 6px; }

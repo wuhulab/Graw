@@ -77,12 +77,12 @@ defineEmits(['close'])   // 「知道了」按钮 → 通知父组件隐藏弹�
 
 .alert-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
 .alert-logo { font-size: 24px; font-weight: 800; color: var(--g-text); }
-.alert-sub { font-size: 13px; font-weight: 600; color: #b45309; }
+.alert-sub { font-size: 13px; font-weight: 600; color: var(--g-text-danger); }
 
 .alert-desc {
   display: flex; align-items: flex-start; gap: 8px;
-  font-size: 14px; font-weight: 600; color: #92400e;
-  background: #fffbeb; border: 1px solid #fde68a;
+  font-size: 14px; font-weight: 600; color: var(--g-text-danger);
+  background: #fee2e2; border: 1px solid #fde68a;
   border-radius: 8px; padding: 10px 12px; margin: 0 0 12px;
   line-height: 1.6;
 }
@@ -92,7 +92,7 @@ defineEmits(['close'])   // 「知道了」按钮 → 通知父组件隐藏弹�
   padding: 10px 12px; margin-bottom: 12px;
 }
 .detail-row { display: flex; gap: 8px; font-size: 12.5px; line-height: 1.8; }
-.detail-row .dot { color: #d97706; flex-shrink: 0; }
+.detail-row .dot { color: var(--g-text-danger); flex-shrink: 0; }
 .detail-row .v { color: var(--g-text); word-break: break-all; }
 
 .reinstall-hint {
@@ -100,8 +100,8 @@ defineEmits(['close'])   // 「知道了」按钮 → 通知父组件隐藏弹�
   padding: 10px 12px;
   font-size: 12.5px;
   line-height: 1.7;
-  color: #78350f;
-  background: #fffbeb;
+  color: var(--g-text-danger);
+  background: #fee2e2;
   border: 1px dashed #fcd34d;
   border-radius: 8px;
 }

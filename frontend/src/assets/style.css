@@ -400,10 +400,10 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 10px;
-  color: #0a7d3b;
+  color: var(--g-text-success);
 }
 .host-badge.remote {
-  color: #006ee6;
+  color: var(--g-text-selected);
 }
 
 .user-chip {
@@ -438,7 +438,7 @@ button {
   padding: 1px 6px;
   border-radius: 8px;
   background: rgba(10, 132, 255, 0.16);
-  color: #0a3d7a;
+  color: var(--g-text-selected);
 }
 
 .start-menu {
@@ -478,7 +478,7 @@ button {
   font-family: inherit;
 }
 .start-item:hover { background: var(--g-hover, rgba(0, 0, 0, 0.06)); }
-.start-item.danger { color: #c0392b; }
+.start-item.danger { color: var(--g-text-danger); }
 .start-item.danger:hover { background: rgba(255, 59, 48, 0.12); }
 
 /* Launchpad 顶部「社区 Star 支持」提示卡片 */
@@ -497,7 +497,7 @@ button {
   line-height: 1.5;
   color: var(--g-text, #1d1d1f);
 }
-.star-tip-icon { flex: none; margin-top: 2px; color: #d68a00; }
+.star-tip-icon { flex: none; margin-top: 2px; color: var(--g-text-danger); }
 .star-tip-actions { display: flex; gap: 6px; margin-top: 6px; }
 .star-tip-btn {
   display: inline-flex;
@@ -531,8 +531,8 @@ button {
 }
 .star-tip-input:focus { border-color: #0a84ff; }
 .star-tip-input:disabled { background: var(--g-surface-soft, rgba(0, 0, 0, 0.04)); }
-.star-tip-msg { margin-top: 6px; font-size: 11px; line-height: 1.4; color: #c0392b; }
-.star-tip-msg.ok { color: #1a7f37; }
+.star-tip-msg { margin-top: 6px; font-size: 11px; line-height: 1.4; color: var(--g-text-danger); }
+.star-tip-msg.ok { color: var(--g-text-success); }
 
 /* Star 锁定角标：未点亮 Star 时，高级业务模块图标右下角的小锁（桌面图标） */
 .shortcut-lock {
@@ -571,7 +571,7 @@ button {
   color: var(--g-text, #1d1d1f);
 }
 .star-gate-head { display: flex; align-items: center; gap: 8px; }
-.star-gate-icon { flex: none; color: #d68a00; }
+.star-gate-icon { flex: none; color: var(--g-text-danger); }
 .star-gate-title { font-size: 15px; font-weight: 700; }
 .star-gate-desc { margin-top: 10px; font-size: 12px; line-height: 1.6; color: var(--g-text-secondary, #3a3a3c); }
 .star-gate-steps { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
@@ -927,16 +927,16 @@ table.dt tr:hover td { background: var(--g-surface-soft, #f5f5f7); }
   --ui-border-strong: #d1d5db;
   --ui-bg: #ffffff;
   --ui-bg-muted: #f9fafb;   /* 表头 / 悬停行 */
-  --ui-text: #1d1d1f;
-  --ui-text-secondary: #6e6e73;
-  --ui-text-tertiary: #9ca3af;
-  --ui-primary: #111827;    /* 主按钮 / 激活页签 */
-  --ui-primary-hover: #1f2937;
-  --ui-accent: #0a84ff;     /* 输入聚焦高亮 */
-  --ui-ok-bg: #d1fae5;  --ui-ok-fg: #065f46;
-  --ui-warn-bg: #fffbeb; --ui-warn-fg: #b45309;
-  --ui-off-bg: #f3f4f6;  --ui-off-fg: #6b7280;
-  --ui-danger-bg: #fee2e2; --ui-danger-fg: #b91c1c;
+  --ui-text: var(--g-text);
+  --ui-text-secondary: var(--g-text-secondary);
+  --ui-text-tertiary: var(--g-text-faint);
+  --ui-primary: var(--g-text-selected);    /* 主按钮 / 激活页签：选中蓝 */
+  --ui-primary-hover: #006ee6;
+  --ui-accent: var(--g-text-selected);     /* 输入聚焦高亮 */
+  --ui-ok-bg: #d1fae5;  --ui-ok-fg: var(--g-text-success);
+  --ui-warn-bg: #fee2e2; --ui-warn-fg: var(--g-text-danger);
+  --ui-off-bg: #f3f4f6;  --ui-off-fg: var(--g-text-muted);
+  --ui-danger-bg: #fee2e2; --ui-danger-fg: var(--g-text-danger);
   --ui-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.06);
   --ui-shadow-md: 0 10px 30px rgba(0, 0, 0, 0.15);
 }
@@ -1025,7 +1025,7 @@ table.dt tr:hover td { background: var(--g-surface-soft, #f5f5f7); }
 .ui-btn.primary { background: var(--ui-primary); color: #fff; border-color: var(--ui-primary); }
 .ui-btn.primary:hover:not(:disabled) { background: var(--ui-primary-hover); }
 .ui-btn.danger { background: var(--ui-danger-bg); color: var(--ui-danger-fg); border-color: transparent; }
-.ui-btn.danger:hover:not(:disabled) { background: #fecaca; color: #991b1b; }
+.ui-btn.danger:hover:not(:disabled) { background: #fecaca; color: var(--g-text-danger); }
 .ui-btn.ghost { border-color: transparent; background: transparent; color: var(--ui-text-secondary); }
 .ui-btn.ghost:hover:not(:disabled) { background: var(--ui-bg-muted); color: var(--ui-text); }
 .ui-btn.mini { padding: 3px 8px; font-size: 11.5px; }

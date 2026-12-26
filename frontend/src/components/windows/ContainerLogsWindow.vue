@@ -16,7 +16,7 @@
     由 Docker 管理窗口的容器「日志」按钮打开，props 传入容器 id 与名称。
 -->
 <template>
-  <div style="display:flex; flex-direction:column; height:100%; background:#1e1e1e; color:#d4d4d4;">
+  <div style="display:flex; flex-direction:column; height:100%; background:#1e1e1e; color:#ffffff;">
     <!-- 工具栏 -->
     <div class="log-toolbar">
       <span class="log-title">{{ name }}</span>
@@ -113,13 +113,13 @@ onBeforeUnmount(() => {
 .log-id { font-size: 11px; color: var(--g-text-muted); font-family: Consolas, monospace; }
 .btn {
   padding: 4px 10px; border: 1px solid #3c3c3c; background: #333;
-  color: #ddd; border-radius: 6px; cursor: pointer; font-size: 12px;
+  color: #ffffff; border-radius: 6px; cursor: pointer; font-size: 12px;
 }
 .btn:hover:not(:disabled) { background: #444; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .close-btn { margin-left: auto; background: #5a1e1e; border-color: #7a2a2a; }
 .close-btn:hover { background: #6e2424; }
-.tail-select { padding: 4px 6px; background: #333; color: #ddd; border: 1px solid #3c3c3c; border-radius: 6px; font-size: 12px; }
+.tail-select { padding: 4px 6px; background: #333; color: #ffffff; border: 1px solid #3c3c3c; border-radius: 6px; font-size: 12px; }
 .loading { color: var(--g-text-muted); font-size: 12px; }
 .log-content {
   flex: 1; overflow: auto; margin: 0; padding: 10px 14px;

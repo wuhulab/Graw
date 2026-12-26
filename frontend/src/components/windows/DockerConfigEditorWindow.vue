@@ -79,6 +79,6 @@ onMounted(load)
   box-sizing: border-box;
 }
 .btn.primary { background: var(--g-strong); color: #fff; border-color: #0a3d7a; }
-.msg { margin: 0 10px 10px; font-size: 12px; color: #2a8f3c; }
-.msg.err { color: #b91c1c; }
+.msg { margin: 0 10px 10px; font-size: 12px; color: var(--g-text-success); }
+.msg.err { color: var(--g-text-danger); }
 </style>

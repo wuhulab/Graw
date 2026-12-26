@@ -195,5 +195,5 @@ onMounted(() => {
   font-size: 13px; background: var(--g-surface); color: var(--g-text); cursor: pointer;
 }
 .btn.sm { padding: 2px 8px; font-size: 11px; margin-right: 4px; }
-.btn.sm.danger { color: #b91c1c; }
+.btn.sm.danger { color: var(--g-text-danger); }
 </style>

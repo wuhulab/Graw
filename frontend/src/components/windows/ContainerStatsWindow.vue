@@ -109,9 +109,11 @@ function draw() {
   ctx.clearRect(0, 0, W, H)
   const PAD = 6   // 图表四周留白
   const n = points.value.length
+  // Canvas 读不到 CSS 变量，按当前主题取中性文字色（浅色黑 / 暗色白）
+  const textColor = getComputedStyle(document.documentElement).getPropertyValue('--g-text').trim() || '#000000'
   if (n < 2) {
     // 采样点不足 2 个时不画曲线，显示等待提示
-    ctx.fillStyle = '#9ca3af'
+    ctx.fillStyle = textColor
     ctx.font = '12px sans-serif'
     ctx.textAlign = 'center'
     ctx.fillText('等待数据…', W / 2, H / 2)
@@ -125,7 +127,7 @@ function draw() {
     ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(W - PAD, y); ctx.stroke()
   }
   // 刻度文字（0/25/50/75/100%）
-  ctx.fillStyle = '#9ca3af'
+  ctx.fillStyle = textColor
   ctx.font = '10px sans-serif'
   ctx.textAlign = 'left'
   for (let i = 0; i <= 4; i++) {
@@ -173,8 +175,8 @@ onUnmounted(stop)   // 关闭窗口停止采集，避免定时器泄漏
 .chart { width: 100%; height: 260px; border: 1px solid var(--g-border); border-radius: 8px; background: var(--g-surface); flex: 1; min-height: 200px; }
 .empty { text-align: center; color: var(--g-text-muted); padding: 40px; }
 .foot { font-size: 11.5px; color: var(--g-text-muted); display: flex; align-items: center; gap: 6px; }
-.live .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #16a34a; margin-right: 4px; }
-.paused { color: #b45309; }
+.live .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--g-text-success); margin-right: 4px; }
+.paused { color: var(--g-text-danger); }
 .btn { padding: 4px 10px; border: 1px solid var(--g-border-strong); background: var(--g-surface); border-radius: 6px; cursor: pointer; font-size: 12px; }
 .btn:hover:not(:disabled) { background: var(--g-surface-muted); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }

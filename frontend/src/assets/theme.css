@@ -13,8 +13,12 @@
 /* ---- 浅色（默认）----
    surface：卡片 / 窗口内容等主表面
    surface-soft / muted / hover：浅灰底、表头、悬停态
-   text / secondary / muted / faint：四级文字层级
-   strong：深色主按钮 / 激活页签（暗色下替换为强调蓝，避免与背景融为一体） */
+   text / secondary / muted / faint：中性文字层级（浅色主题为黑，暗色主题为白）
+   strong：主按钮 / 激活页签（浅色黑底白字，暗色蓝底白字）
+   字体颜色设计思想（详见 docs/design-philosophy.md）：
+     全站字体 / 图标文字只允许三类固定颜色——
+     ① 中性：黑（暗色主题为白）② 选中蓝：--g-text-selected ③ 语义：红 --g-text-danger / 绿 --g-text-success。
+     不再使用橙、黄、紫、粉、青等彩色文字，避免色弱用户难以区分。 */
 :root {
   color-scheme: light;
 
@@ -31,24 +35,31 @@
   --g-hover: rgba(0, 0, 0, 0.06);
   --g-active: rgba(0, 0, 0, 0.1);
 
-  --g-text: #1d1d1f;
-  --g-text-secondary: #3a3a3c;
-  --g-text-muted: #6e6e73;
-  --g-text-faint: #8e8e93;
+  /* 中性文字：浅色主题为黑（带透明度层级），暗色主题为白 */
+  --g-text: #000000;
+  --g-text-secondary: rgba(0, 0, 0, 0.72);
+  --g-text-muted: rgba(0, 0, 0, 0.56);
+  --g-text-faint: rgba(0, 0, 0, 0.42);
 
-  --g-strong: #111827;
-  --g-strong-hover: #1f2937;
+  /* 允许的三类语义字体颜色 */
+  --g-text-selected: #0a84ff;   /* 选中 / 激活 / 链接 / 主操作：蓝 */
+  --g-text-danger: #cf222e;     /* 危险 / 错误 / 警告：红 */
+  --g-text-success: #1a7f37;    /* 成功 / 正常：绿 */
+  --g-on-accent: #ffffff;       /* 彩色填充按钮上的文字：白 */
+
+  --g-strong: #000000;
+  --g-strong-hover: #1f1f1f;
   --g-on-strong: #ffffff;
   --g-selected: #eaf1fb;
   --g-accent-soft: #eef5ff;
   --g-indigo-soft: #eef2ff;
 
-  /* 交互强调色：链接 / 悬停文字 / 聚焦描边（暗色下切换为 1Panel 的暖金色） */
+  /* 交互强调色：链接 / 悬停文字 / 聚焦描边（统一为选中蓝） */
   --g-primary: #0a84ff;
   --g-primary-soft: rgba(10, 132, 255, 0.1);
   --g-primary-ring: rgba(10, 132, 255, 0.2);
 
-  /* 侧栏菜单 / 标签页选中态：浅色保持原有蓝底白字，暗色改为 1Panel 的暖金高亮 */
+  /* 侧栏菜单 / 标签页选中态：蓝底白字 */
   --g-nav-hover-bg: rgba(10, 132, 255, 0.08);
   --g-nav-hover-fg: #0a84ff;
   --g-nav-active-bg: #0a84ff;
@@ -73,9 +84,8 @@
 }
 
 /* ---- 暗色 ----
-   对齐 1Panel 企业版 v2.4.0 的暗色配色：
-   页面底 #2e313d、侧栏/卡片 #242633、边框与选中 #434552、
-   主文字 #c0c2cf、强调色 #f0be96（暖金），语义色沿用 1Panel 的绿/黄/红。
+   页面底 #2e313d、侧栏/卡片 #242633、边框与选中 #434552；
+   字体颜色严格遵循设计思想：白（中性）+ 选中蓝 + 红/绿，不再使用暖金/紫/粉等彩色文字。
    层级关系：页面最亮，卡片/侧栏更暗，悬停与选中再提亮，避免大面积纯黑。 */
 html[data-theme="dark"] {
   color-scheme: dark;
@@ -93,34 +103,38 @@ html[data-theme="dark"] {
   --g-hover: rgba(255, 255, 255, 0.06);
   --g-active: #434552;
 
-  /* 文字层级：深底浅字会因对比度不足显得发灰、小字号更明显。
-     暗色下三级文字再整体提亮一档（接近暖白但仍保留层次），
-     让正文与提示文字在深色底上不发灰，同时避免纯白带来的刺眼与光晕。 */
-  --g-text: #e9ebf3;
-  --g-text-secondary: #d7dae5;
-  --g-text-muted: #bfc3d0;
-  --g-text-faint: #aaadbb;
+  /* 中性文字：暗色主题为白（带透明度层级），浅色主题为黑 */
+  --g-text: #ffffff;
+  --g-text-secondary: rgba(255, 255, 255, 0.78);
+  --g-text-muted: rgba(255, 255, 255, 0.62);
+  --g-text-faint: rgba(255, 255, 255, 0.46);
 
-  --g-strong: #f0be96;
-  --g-strong-hover: #f5cba8;
-  --g-on-strong: #242633;
-  --g-selected: rgba(240, 190, 150, 0.16);
-  --g-accent-soft: rgba(240, 190, 150, 0.1);
-  --g-indigo-soft: rgba(240, 190, 150, 0.12);
+  /* 允许的三类语义字体颜色 */
+  --g-text-selected: #4da3ff;
+  --g-text-danger: #f85149;
+  --g-text-success: #3fb950;
+  --g-on-accent: #ffffff;
 
-  --g-primary: #f0be96;
-  --g-primary-soft: rgba(240, 190, 150, 0.12);
-  --g-primary-ring: rgba(240, 190, 150, 0.2);
+  --g-strong: #0a84ff;
+  --g-strong-hover: #1a8cff;
+  --g-on-strong: #ffffff;
+  --g-selected: rgba(77, 163, 255, 0.18);
+  --g-accent-soft: rgba(77, 163, 255, 0.12);
+  --g-indigo-soft: rgba(77, 163, 255, 0.12);
 
-  --g-nav-hover-bg: rgba(255, 255, 255, 0.06);
-  --g-nav-hover-fg: #e9ebf3;
-  --g-nav-active-bg: #434552;
-  --g-nav-active-fg: #f0be96;
-  --g-nav-active-bar: #f0be96;
-  --g-tab-active-bg: rgba(240, 190, 150, 0.12);
-  --g-tab-active-fg: #f0be96;
-  --g-tab-active-badge-bg: rgba(240, 190, 150, 0.2);
-  --g-tab-active-badge-fg: #f0be96;
+  --g-primary: #4da3ff;
+  --g-primary-soft: rgba(77, 163, 255, 0.14);
+  --g-primary-ring: rgba(77, 163, 255, 0.28);
+
+  --g-nav-hover-bg: rgba(77, 163, 255, 0.1);
+  --g-nav-hover-fg: #4da3ff;
+  --g-nav-active-bg: #0a84ff;
+  --g-nav-active-fg: #ffffff;
+  --g-nav-active-bar: transparent;
+  --g-tab-active-bg: #0a84ff;
+  --g-tab-active-fg: #ffffff;
+  --g-tab-active-badge-bg: rgba(255, 255, 255, 0.22);
+  --g-tab-active-badge-fg: #ffffff;
 
   --g-window-bg: rgba(36, 38, 51, 0.97);
   --g-titlebar-bg: rgba(46, 49, 61, 0.95);
@@ -139,43 +153,43 @@ html[data-theme="dark"] {
   --ui-border-strong: #555866;
   --ui-bg: #242633;
   --ui-bg-muted: #2a2d39;
-  --ui-text: #e9ebf3;
-  --ui-text-secondary: #bfc3d0;
-  --ui-text-tertiary: #aaadbb;
-  --ui-primary: #f0be96;
-  --ui-primary-hover: #f5cba8;
-  --ui-accent: #f0be96;
+  --ui-text: var(--g-text);
+  --ui-text-secondary: var(--g-text-secondary);
+  --ui-text-tertiary: var(--g-text-faint);
+  --ui-primary: #0a84ff;
+  --ui-primary-hover: #1a8cff;
+  --ui-accent: var(--g-text-selected);
   --ui-off-bg: #343744;
-  --ui-off-fg: #bfc3d0;
+  --ui-off-fg: var(--g-text-muted);
   --ui-ok-bg: rgba(63, 185, 80, 0.16);
-  --ui-ok-fg: #6fdc7c;
-  --ui-warn-bg: rgba(237, 172, 44, 0.16);
-  --ui-warn-fg: #f0c25e;
-  --ui-danger-bg: rgba(226, 50, 79, 0.16);
-  --ui-danger-fg: #ff8a9a;
+  --ui-ok-fg: var(--g-text-success);
+  --ui-warn-bg: rgba(248, 81, 73, 0.14);
+  --ui-warn-fg: var(--g-text-danger);
+  --ui-danger-bg: rgba(248, 81, 73, 0.16);
+  --ui-danger-fg: var(--g-text-danger);
   --ui-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.3);
   --ui-shadow-md: 0 10px 30px rgba(0, 0, 0, 0.5);
 }
 
-/* 主按钮 / 激活页签：暗色下不再用整块暖金填充（亮色大色块刺眼），
-   改为暖金描边 + 深色半透明底 + 暖金文字，既保留主操作识别度，
+/* 主按钮 / 激活页签：暗色下不再用整块亮色填充（亮色大色块刺眼），
+   改为选中蓝描边 + 深色半透明底 + 蓝色文字，既保留主操作识别度，
    又与深色界面保持一致的明度。 */
 html[data-theme="dark"] .btn.primary,
 html[data-theme="dark"] .ui-btn.primary,
 html[data-theme="dark"] .ui-tabs .ui-tab.active,
 html[data-theme="dark"] .tag-chip.active,
 html[data-theme="dark"] .el-button--primary {
-  background: rgba(240, 190, 150, 0.14);
-  color: var(--g-primary);
-  border-color: rgba(240, 190, 150, 0.5);
+  background: rgba(77, 163, 255, 0.14);
+  color: var(--g-text-selected);
+  border-color: rgba(77, 163, 255, 0.5);
 }
 html[data-theme="dark"] .btn.primary:hover:not(:disabled),
 html[data-theme="dark"] .ui-btn.primary:hover:not(:disabled),
 html[data-theme="dark"] .ui-tabs .ui-tab.active:hover,
 html[data-theme="dark"] .tag-chip.active:hover {
-  background: rgba(240, 190, 150, 0.24);
-  color: var(--g-primary);
-  border-color: var(--g-primary);
+  background: rgba(77, 163, 255, 0.24);
+  color: var(--g-text-selected);
+  border-color: var(--g-text-selected);
 }
 
 /* ---- 基础页面 ---- */
@@ -187,7 +201,7 @@ html[data-theme="dark"] #app {
 
 /* 原生控件（复选框 / 单选框 / 进度条）跟随主题强调色 */
 html[data-theme="dark"] {
-  accent-color: #f0be96;
+  accent-color: var(--g-text-selected);
 }
 
 /* ---- 登录页：登录卡片在暗色下改为深色玻璃，输入框与 OAuth 按钮同步 ---- */
@@ -278,7 +292,7 @@ html[data-theme="dark"] .ui-context-menu .menu-item:hover {
 /* 设计系统弹层菜单已改用 --ui-* 令牌，这里只需兜住各窗口 scoped 样式里
    写死深红的危险菜单项（深色弹层上原色对比不足）。 */
 html[data-theme="dark"] .menu-item.danger {
-  color: #ff8a9a;
+  color: var(--g-text-danger);
 }
 html[data-theme="dark"] .menu-item.danger:hover {
   background: rgba(226, 50, 79, 0.2);
@@ -289,7 +303,7 @@ html[data-theme="dark"] .menu-item.danger:hover {
    深色底上对比不足，按语义色替换为暗色版本。 */
 html[data-theme="dark"] .start-item.danger,
 html[data-theme="dark"] .star-tip-msg {
-  color: #ff8a9a;
+  color: var(--g-text-danger);
 }
 html[data-theme="dark"] .star-tip-msg.ok {
   color: var(--ui-ok-fg);
@@ -346,13 +360,13 @@ html[data-theme="dark"] .ui-btn.ghost {
 
 /* 浅色底的轻量按钮：浅橙 / 浅红 / 浅绿改为对应语义的深色底 */
 html[data-theme="dark"] .btn.warn {
-  background: rgba(237, 172, 44, 0.16);
-  color: #f0c25e;
-  border-color: rgba(237, 172, 44, 0.4);
+  background: rgba(248, 81, 73, 0.16);
+  color: var(--g-text-danger);
+  border-color: rgba(248, 81, 73, 0.4);
 }
 html[data-theme="dark"] .btn-danger {
   background: rgba(226, 50, 79, 0.14);
-  color: #ff8a9a;
+  color: var(--g-text-danger);
   border-color: rgba(226, 50, 79, 0.38);
 }
 html[data-theme="dark"] .btn-danger:hover:not(:disabled) {
@@ -360,7 +374,7 @@ html[data-theme="dark"] .btn-danger:hover:not(:disabled) {
 }
 html[data-theme="dark"] .btn.autostart-on {
   background: rgba(63, 185, 80, 0.16);
-  color: #6fdc7c;
+  color: var(--g-text-success);
   border-color: rgba(63, 185, 80, 0.4);
 }
 html[data-theme="dark"] .btn.danger-btn:disabled {
@@ -370,12 +384,12 @@ html[data-theme="dark"] .btn.danger-btn:disabled {
 }
 /* 工具浮窗空状态按钮：原来用 --g-strong 填充，暗色下改成描边式主按钮 */
 html[data-theme="dark"] .td-empty-btn {
-  background: rgba(240, 190, 150, 0.14);
+  background: rgba(77, 163, 255, 0.14);
   color: var(--g-primary);
-  box-shadow: inset 0 0 0 1px rgba(240, 190, 150, 0.5);
+  box-shadow: inset 0 0 0 1px rgba(77, 163, 255, 0.5);
 }
 html[data-theme="dark"] .td-empty-btn:hover {
-  background: rgba(240, 190, 150, 0.24);
+  background: rgba(77, 163, 255, 0.24);
 }
 
 /* ---- 通用徽标 / 标签 / 状态胶囊的基础底色 ---- */
@@ -390,7 +404,7 @@ html[data-theme="dark"] .tag {
 }
 html[data-theme="dark"] .status-badge {
   background: rgba(64, 150, 255, 0.16);
-  color: #7cb6ff;
+  color: var(--g-text-selected);
   border-color: rgba(64, 150, 255, 0.35);
 }
 
@@ -415,7 +429,7 @@ html[data-theme="dark"] .tag.port,
 html[data-theme="dark"] .pill.proto-webdav,
 html[data-theme="dark"] .proto-tag.tag-webdav {
   background: rgba(63, 185, 80, 0.16);
-  color: #6fdc7c;
+  color: var(--g-text-success);
   border-color: rgba(63, 185, 80, 0.38);
 }
 
@@ -437,28 +451,23 @@ html[data-theme="dark"] .warn-box,
 html[data-theme="dark"] .hint-warn,
 html[data-theme="dark"] .hint-box,
 html[data-theme="dark"] .config-warn,
-html[data-theme="dark"] .rebuild-warn,
-html[data-theme="dark"] .auth-tag,
-html[data-theme="dark"] .tag-1p,
-html[data-theme="dark"] .app-tag.recommend,
-html[data-theme="dark"] .pill.proto-smb,
-html[data-theme="dark"] .proto-tag.tag-smb {
-  background: rgba(237, 172, 44, 0.16);
-  color: #f0c25e;
-  border-color: rgba(237, 172, 44, 0.4);
+html[data-theme="dark"] .rebuild-warn {
+  background: rgba(248, 81, 73, 0.16);
+  color: var(--g-text-danger);
+  border-color: rgba(248, 81, 73, 0.4);
 }
 /* 仅有文字、没有底色的告警文案：只换文字色，避免凭空多出底色块 */
 html[data-theme="dark"] .warn-title,
 html[data-theme="dark"] .warn-line,
 html[data-theme="dark"] .warn-text,
 html[data-theme="dark"] .remain {
-  color: #f0c25e;
+  color: var(--g-text-danger);
 }
 /* 组件内只有文字的成功提示（深绿在深色底上不易辨认） */
 html[data-theme="dark"] .containeredit-window .msg,
 html[data-theme="dark"] .f2b-panel .msg,
 html[data-theme="dark"] .cfg-editor + .msg {
-  color: #6fdc7c;
+  color: var(--g-text-success);
 }
 
 /* ---- 危险 / 失败 / 已停止 ---- */
@@ -485,7 +494,7 @@ html[data-theme="dark"] .container-err,
 html[data-theme="dark"] .danger-box,
 html[data-theme="dark"] .tag-danger {
   background: rgba(226, 50, 79, 0.16);
-  color: #ff8a9a;
+  color: var(--g-text-danger);
   border-color: rgba(226, 50, 79, 0.4);
 }
 /* 纯文字错误提示 */
@@ -496,14 +505,14 @@ html[data-theme="dark"] .fail-text,
 html[data-theme="dark"] .query-time,
 html[data-theme="dark"] .confirm-err,
 html[data-theme="dark"] .msg.err {
-  color: #ff8a9a;
+  color: var(--g-text-danger);
 }
 html[data-theme="dark"] .msg.ok,
 html[data-theme="dark"] .ok,
 html[data-theme="dark"] .success,
 html[data-theme="dark"] .ok-text,
 html[data-theme="dark"] .ok-tip {
-  color: #6fdc7c;
+  color: var(--g-text-success);
 }
 /* 弹窗内的错误块（浅红底）统一换成深红语义底 */
 html[data-theme="dark"] .dialog .err {
@@ -513,21 +522,30 @@ html[data-theme="dark"] .dialog .err {
 /* Rewrite 的成功 / 失败提示是浅色块，单独兜底 */
 html[data-theme="dark"] .rewrite-window .msg.ok {
   background: rgba(63, 185, 80, 0.14);
-  color: #6fdc7c;
+  color: var(--g-text-success);
 }
 html[data-theme="dark"] .rewrite-window .msg.err {
   background: rgba(226, 50, 79, 0.16);
-  color: #ff8a9a;
+  color: var(--g-text-danger);
 }
 
 /* ---- 蓝色信息 / 紫色分类 / 粉色协议标签 ---- */
 html[data-theme="dark"] .app-tag.blue,
+html[data-theme="dark"] .app-tag.recommend,
+html[data-theme="dark"] .auth-tag,
+html[data-theme="dark"] .tag-1p,
 html[data-theme="dark"] .badge.info,
 html[data-theme="dark"] .update-item.not-pulled,
 html[data-theme="dark"] .upload-progress {
   background: rgba(64, 150, 255, 0.16);
-  color: #7cb6ff;
+  color: var(--g-text-selected);
   border-color: rgba(64, 150, 255, 0.4);
+}
+html[data-theme="dark"] .pill.proto-smb,
+html[data-theme="dark"] .proto-tag.tag-smb {
+  background: var(--g-surface-soft);
+  color: var(--g-text-secondary);
+  border-color: var(--g-border);
 }
 html[data-theme="dark"] .badge.total,
 html[data-theme="dark"] .badge.neutral,
@@ -535,37 +553,37 @@ html[data-theme="dark"] .tag.arch,
 html[data-theme="dark"] .site-tag,
 html[data-theme="dark"] .sev,
 html[data-theme="dark"] .sev.low {
-  background: rgba(122, 92, 246, 0.18);
-  color: #c4b5fd;
-  border-color: rgba(167, 139, 250, 0.42);
+  background: var(--g-surface-soft);
+  color: var(--g-text-secondary);
+  border-color: var(--g-border);
 }
 html[data-theme="dark"] .pill.proto-s3,
 html[data-theme="dark"] .proto-tag.tag-s3 {
-  background: rgba(236, 72, 153, 0.16);
-  color: #f9a8d4;
-  border-color: rgba(244, 114, 182, 0.38);
+  background: var(--g-surface-soft);
+  color: var(--g-text-secondary);
+  border-color: var(--g-border);
 }
 
 /* 设置页节点标签：基础 .tag 已改为中性色，这里恢复原有语义色 */
 html[data-theme="dark"] .tag-local {
   background: rgba(63, 185, 80, 0.16);
-  color: #6fdc7c;
+  color: var(--g-text-success);
 }
 html[data-theme="dark"] .tag-remote {
   background: rgba(64, 150, 255, 0.16);
-  color: #7cb6ff;
+  color: var(--g-text-selected);
 }
 html[data-theme="dark"] .tag-current {
   background: #0a84ff;
   color: #ffffff;
 }
 html[data-theme="dark"] .tag-agenty {
-  background: rgba(122, 92, 246, 0.18);
-  color: #c4b5fd;
+  background: var(--g-surface-soft);
+  color: var(--g-text-secondary);
 }
-/* 磁盘系统盘标记：保留醒目的橙色底 */
+/* 磁盘系统盘标记：蓝底白字（配色只允许中性 + 选中蓝 + 红/绿） */
 html[data-theme="dark"] .badge-sys {
-  background: #f5a623;
+  background: #0a84ff;
   color: #ffffff;
 }
 
@@ -577,54 +595,54 @@ html[data-theme="dark"] .result-box {
 /* README 行内代码 / 高亮：浅底深红在暗色下对比不足 */
 html[data-theme="dark"] .md-body code {
   background: rgba(255, 255, 255, 0.08);
-  color: #ff9aa8;
+  color: var(--g-text-danger);
 }
 html[data-theme="dark"] .md-body pre code {
   background: transparent;
   color: var(--g-text);
 }
 html[data-theme="dark"] .md-body mark {
-  background: rgba(237, 172, 44, 0.28);
+  background: rgba(77, 163, 255, 0.28);
   color: var(--g-text);
 }
 /* 节点总览里的深绿统计文字 */
 html[data-theme="dark"] .agent-tag,
 html[data-theme="dark"] .ctr-item {
-  color: #6fdc7c;
+  color: var(--g-text-success);
 }
 html[data-theme="dark"] .metrics-fallback-backdrop {
-  background: rgba(46, 38, 18, 0.84);
+  background: rgba(48, 24, 24, 0.84);
 }
 html[data-theme="dark"] .metrics-fallback-title {
-  color: #f0c25e;
+  color: var(--g-text-danger);
 }
 html[data-theme="dark"] .metrics-fallback-detail {
-  color: #d8b98a;
+  color: var(--g-text-danger);
 }
 html[data-theme="dark"] .install-alert-card .alert-desc,
 html[data-theme="dark"] .install-alert-card .reinstall-hint {
-  background: rgba(237, 172, 44, 0.14);
-  border-color: rgba(237, 172, 44, 0.4);
-  color: #f0c25e;
+  background: rgba(248, 81, 73, 0.14);
+  border-color: rgba(248, 81, 73, 0.4);
+  color: var(--g-text-danger);
 }
 html[data-theme="dark"] .install-alert-card .alert-sub {
-  color: #f0c25e;
+  color: var(--g-text-danger);
 }
 html[data-theme="dark"] .tamper-alert-card .alert-desc,
 html[data-theme="dark"] .tamper-alert-card .advanced-panel {
   background: rgba(226, 50, 79, 0.14);
   border-color: rgba(226, 50, 79, 0.4);
-  color: #ff8a9a;
+  color: var(--g-text-danger);
 }
 html[data-theme="dark"] .tamper-alert-card .alert-sub,
 html[data-theme="dark"] .tamper-alert-card .warn-text {
-  color: #ff8a9a;
+  color: var(--g-text-danger);
 }
 /* 面板备份的危险提示框是红语义，覆盖通用的琥珀色警告底 */
 html[data-theme="dark"] .panelbackup-window .warn-box {
   background: rgba(226, 50, 79, 0.14);
   border-color: rgba(226, 50, 79, 0.4);
-  color: #ff8a9a;
+  color: var(--g-text-danger);
 }
 
 /* ---- 浅色分隔线 / 表头 / 卡片描边 ---- */
@@ -647,14 +665,14 @@ html[data-theme="dark"] .sep {
 html[data-theme="dark"] .iconbtn.danger:hover,
 html[data-theme="dark"] .danger-text:hover {
   background: rgba(226, 50, 79, 0.2);
-  color: #ff8a9a;
+  color: var(--g-text-danger);
   border-color: rgba(226, 50, 79, 0.45);
 }
-/* 顶部「远程节点」胶囊的深紫在暗色下偏暗 */
+/* 顶部「远程节点」胶囊：远端节点属于选中/当前上下文，使用选中蓝 */
 html[data-theme="dark"] .pnl-host.remote {
-  background: rgba(122, 92, 246, 0.18);
-  color: #c4b5fd;
-  border-color: rgba(167, 139, 250, 0.42);
+  background: rgba(77, 163, 255, 0.16);
+  color: var(--g-text-selected);
+  border-color: rgba(77, 163, 255, 0.4);
 }
 
 /* ---- 链接文字：深蓝 / 默认蓝在深色底上对比不足，统一改为高亮蓝 ---- */
@@ -666,5 +684,5 @@ html[data-theme="dark"] .fav-name,
 html[data-theme="dark"] .icon-link:hover,
 html[data-theme="dark"] .readme-btn:hover,
 html[data-theme="dark"] .name-btn:hover {
-  color: #7cb6ff;
+  color: var(--g-text-selected);
 }

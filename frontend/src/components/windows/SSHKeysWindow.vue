@@ -233,10 +233,10 @@ onMounted(loadAll)   // 窗口一打开就拉一次密钥列表
 <style scoped>
 .sshkeys-window { padding: 0; display: flex; flex-direction: column; gap: 10px; height: 100%; overflow: hidden; } /* 内嵌聚合窗口：外边距由父容器提供 */
 .mono { font-family: ui-monospace, Menlo, Monaco, Consolas, monospace; font-size: 12px; }
-.tag { background: #eef2ff; color: #4338ca; border-radius: 4px; padding: 2px 6px; font-size: 11px; }
-.danger-tag { background: #fef2f2; color: #b91c1c; margin-left: 4px; }
+.tag { background: #e6f4ff; color: var(--g-text-selected); border-radius: 4px; padding: 2px 6px; font-size: 11px; }
+.danger-tag { background: #fef2f2; color: var(--g-text-danger); margin-left: 4px; }
 .actions-cell { white-space: nowrap; }
-.danger-text { color: #dc2626; }
+.danger-text { color: var(--g-text-danger); }
 .pub-box { resize: none; background: var(--g-surface-muted); }
 .fp { color: var(--g-text-muted); font-size: 12px; margin: 8px 0; }
 </style>

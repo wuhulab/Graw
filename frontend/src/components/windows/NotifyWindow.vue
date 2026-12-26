@@ -355,12 +355,12 @@ onMounted(loadAll)
 .toolbar { display: flex; align-items: center; gap: 10px; margin: 0 -10px 10px 0; flex-wrap: wrap; justify-content: space-between; }
 .global-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .status-badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-.status-badge.ok { background: #d1fae5; color: #065f46; }
-.status-badge.off { background: #fee2e2; color: #b91c1c; }
+.status-badge.ok { background: #d1fae5; color: var(--g-text-success); }
+.status-badge.off { background: #fee2e2; color: var(--g-text-danger); }
 .toolbar-actions { display: flex; gap: 8px; }
 
 .tab-body { flex: 1; overflow: auto; }
 .table-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .actions-cell { display: flex; gap: 4px; }
-.danger-text { color: #b91c1c; }
+.danger-text { color: var(--g-text-danger); }
 </style>

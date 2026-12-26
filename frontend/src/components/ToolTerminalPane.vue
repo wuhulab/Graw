@@ -212,7 +212,7 @@ onMounted(() => {
     fontFamily: 'Consolas, "Courier New", monospace',
     fontSize: 13,
     cursorBlink: true,
-    theme: { background: '#1e1e1e', foreground: '#d4d4d4' },
+    theme: { background: '#1e1e1e', foreground: '#ffffff' },
   })
   fit = new FitAddon()
   term.loadAddon(fit)
@@ -268,7 +268,7 @@ onBeforeUnmount(() => {
 .ttp-ctx-item {
   padding: 6px 16px;
   font-size: 13px;
-  color: #d4d4d4;
+  color: #ffffff;
   cursor: pointer;
   white-space: nowrap;
 }

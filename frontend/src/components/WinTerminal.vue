@@ -26,7 +26,7 @@ onMounted(() => {
   term = new Terminal({
     fontFamily: 'Consolas, "Courier New", monospace',
     fontSize: 14,
-    theme: { background: '#1e1e1e', foreground: '#d4d4d4' },
+    theme: { background: '#1e1e1e', foreground: '#ffffff' },
     cursorBlink: true,
   })
   fitAddon = new FitAddon()

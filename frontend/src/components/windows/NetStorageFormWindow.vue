@@ -219,16 +219,16 @@ async function testConn() {
 .field.span-2 { grid-column: span 2; }
 .field-label { font-size: 12px; color: var(--g-text); }
 .field-hint { font-size: 11px; color: var(--g-text-muted); }
-.req { color: #b91c1c; }
+.req { color: var(--g-text-danger); }
 .inp { padding: 8px 10px; border: 1px solid var(--g-border-strong); border-radius: 6px; font-size: 13px; width: 100%; box-sizing: border-box; background: var(--g-surface); }
 .inp.mono { font-family: ui-monospace, monospace; }
 .inp.err { border-color: #b91c1c; }
-.error { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 6px 8px; border-radius: 6px; font-size: 12px; }
+.error { color: var(--g-text-danger); background: #fef2f2; border: 1px solid #fecaca; padding: 6px 8px; border-radius: 6px; font-size: 12px; }
 .footer { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .test-wrap { display: flex; align-items: center; gap: 8px; }
 .test-msg { font-size: 12px; }
-.test-msg.ok { color: #1a7f4a; }
-.test-msg.fail { color: #b91c1c; }
+.test-msg.ok { color: var(--g-text-success); }
+.test-msg.fail { color: var(--g-text-danger); }
 .btn { padding: 6px 14px; border: 1px solid var(--g-border-strong); background: var(--g-surface); border-radius: 6px; cursor: pointer; font-size: 13px; }
 .btn:disabled { opacity: 0.6; cursor: not-allowed; }
 .btn.primary { background: var(--g-strong); color: #fff; border-color: #111827; }

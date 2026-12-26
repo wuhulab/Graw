@@ -22,7 +22,7 @@
     <div class="toolbar">
       <strong style="font-family:monospace; font-size:12px;">
         {{ $t('appcompose.title', { appId }) }}
-        <span v-if="isDirty" style="color:#ff3b30; font-weight:600;"> *</span>
+        <span v-if="isDirty" style="color:var(--g-text-danger); font-weight:600;"> *</span>
       </strong>
       <span v-if="saved" class="saved-hint">{{ $t('appcompose.applied') }}</span>
       <button class="btn" style="margin-left:auto;" @click="save">{{ $t('appcompose.save') }}</button>
@@ -62,6 +62,6 @@ function save() {
 
 <style scoped>
 .toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--g-border); flex-shrink: 0; }
-.saved-hint { color: #047857; font-size: 11.5px; }
+.saved-hint { color: var(--g-text-success); font-size: 11.5px; }
 .editor-area { flex: 1; border: none; outline: none; padding: 8px; font-family: Consolas, monospace; font-size: 12px; resize: none; }
 </style>

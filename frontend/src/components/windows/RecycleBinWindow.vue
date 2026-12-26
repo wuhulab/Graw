@@ -175,12 +175,12 @@ onMounted(load)
 }
 .btn:hover:not(:disabled) { background: var(--g-surface-hover); }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.btn-danger { background: #fdecec; color: #c0392b; border-color: rgba(192,57,43,0.2); }
+.btn-danger { background: #fdecec; color: var(--g-text-danger); border-color: rgba(192,57,43,0.2); }
 .btn-danger:hover:not(:disabled) { background: #fbdcdc; }
 .btn-mini { padding: 2px 9px; font-size: 11px; margin-right: 4px; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; color: var(--g-text-muted); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .empty { text-align: center; color: var(--g-text-muted); padding: 40px 0; }
 .msg { font-size: 12px; border-radius: 6px; padding: 6px 10px; }
-.msg.ok { color: #0a7d3b; background: rgba(10,125,59,0.08); }
-.msg.err { color: #c0392b; background: rgba(192,57,43,0.08); }
+.msg.ok { color: var(--g-text-success); background: rgba(10,125,59,0.08); }
+.msg.err { color: var(--g-text-danger); background: rgba(192,57,43,0.08); }
 </style>

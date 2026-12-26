@@ -428,7 +428,7 @@ onMounted(loadAll)   // 进入窗口即加载全部数据
 .backup-window { padding: 0 10px 10px 0; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; } /* 内嵌聚合窗口：上栏与左侧紧贴窗口边缘，其余留白由自身提供 */
 .toolbar { display: flex; align-items: center; gap: 10px; margin: 0 -10px 10px 0; flex-wrap: wrap; justify-content: space-between; }
 .global-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #dbeafe; color: #1e40af; }
+.status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e6f4ff; color: var(--g-text-selected); }
 .hint { color: var(--g-text-muted); font-size: 12px; }
 .toolbar-actions { display: flex; gap: 8px; }
 
@@ -437,9 +437,9 @@ onMounted(loadAll)   // 进入窗口即加载全部数据
 .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all; white-space: normal; }
 .sub { font-size: 10px; color: var(--g-text-muted); }
 .actions-cell { display: flex; gap: 4px; }
-.danger-text { color: #b91c1c; }
-.warn-title { color: #92400e; }
-.error { color: #b91c1c; font-size: 12.5px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
-.danger-box { background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px 14px; font-size: 13px; color: #7f1d1d; line-height: 1.7; }
+.danger-text { color: var(--g-text-danger); }
+.warn-title { color: var(--g-text-danger); }
+.error { color: var(--g-text-danger); font-size: 12.5px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
+.danger-box { background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px 14px; font-size: 13px; color: var(--g-text-danger); line-height: 1.7; }
 .danger-box p { margin: 4px 0; }
 </style>

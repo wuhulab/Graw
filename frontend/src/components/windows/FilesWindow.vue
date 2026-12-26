@@ -928,12 +928,12 @@ tr.selected td { background: rgba(10, 132, 255, 0.10); }
 /* 剪贴板状态提示 */
 .clip-chip {
   display: inline-flex; align-items: center; gap: 4px;
-  font-size: 11px; color: #0a84ff; background: rgba(10,132,255,0.08);
+  font-size: 11px; color: var(--g-text-selected); background: rgba(10,132,255,0.08);
   border: 1px solid rgba(10,132,255,0.22); border-radius: 999px;
   padding: 2px 8px;
 }
 .clip-clear { cursor: pointer; font-weight: 700; padding: 0 2px; }
-.clip-clear:hover { color: #c0392b; }
+.clip-clear:hover { color: var(--g-text-danger); }
 /* 拖拽上传遮罩 */
 .drag-overlay {
   position: absolute; inset: 0; background: rgba(10, 132, 255, 0.12);
@@ -941,7 +941,7 @@ tr.selected td { background: rgba(10, 132, 255, 0.10); }
   display: flex; align-items: center; justify-content: center;
   z-index: 50; pointer-events: none;
 }
-.drag-inner { display: flex; flex-direction: column; align-items: center; gap: 10px; color: #0a84ff; }
+.drag-inner { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--g-text-selected); }
 .drag-text { font-size: 14px; font-weight: 600; }
 /* 上传进度条 */
 .upload-progress {
@@ -960,10 +960,10 @@ tr.selected td { background: rgba(10, 132, 255, 0.10); }
 .file-dialog-foot { padding: 10px 14px; border-top: 1px solid var(--g-border); display: flex; justify-content: flex-end; gap: 8px; background: var(--g-surface-muted); }
 .file-input { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--g-border); border-radius: 8px; background: var(--g-surface); color: var(--g-text); font-size: 12px; }
 .fav-row { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--g-border); padding-bottom: 6px; }
-.fav-name { border: none; background: transparent; color: #2563eb; font-size: 12.5px; cursor: pointer; padding: 0; flex-shrink: 0; }
+.fav-name { border: none; background: transparent; color: var(--g-text-selected); font-size: 12.5px; cursor: pointer; padding: 0; flex-shrink: 0; }
 .fav-path { flex: 1; font-size: 11.5px; color: var(--g-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-muted { font-size: 12px; color: var(--g-text-muted); }
-.file-err { font-size: 12px; color: #b91c1c; }
+.file-err { font-size: 12px; color: var(--g-text-danger); }
 .hash-result { background: var(--g-surface-soft); border-radius: 8px; padding: 8px; font-size: 12px; word-break: break-all; }
 .file-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .file-table th, .file-table td { border-bottom: 1px solid var(--g-border); padding: 5px 6px; text-align: left; }

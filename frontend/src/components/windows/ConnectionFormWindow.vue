@@ -211,7 +211,7 @@ async function save() {
 .form input, .form select { padding: 8px 10px; border: 1px solid var(--g-border-strong); border-radius: 6px; font-size: 13px; width: 100%; box-sizing: border-box; }
 .hint { color: var(--g-text-muted); font-size: 12px; }
 .remote-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--g-text); }
-.error { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 6px 8px; border-radius: 6px; font-size: 12px; }
+.error { color: var(--g-text-danger); background: #fef2f2; border: 1px solid #fecaca; padding: 6px 8px; border-radius: 6px; font-size: 12px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .btn { padding: 6px 12px; border: 1px solid var(--g-border-strong); background: var(--g-surface); border-radius: 6px; cursor: pointer; font-size: 13px; }
 .btn.primary { background: var(--g-strong); color: #fff; border-color: #111827; }

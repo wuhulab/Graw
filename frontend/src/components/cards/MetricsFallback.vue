@@ -59,13 +59,13 @@ const detail = computed(() => (systemState.unavailable ? '' : t('cards.metricsUn
 .metrics-fallback-title {
   font-size: 13px;
   font-weight: 600;
-  color: #ad6800;
+  color: var(--g-text-danger);
   line-height: 1.5;
 }
 .metrics-fallback-detail {
   margin-top: 5px;
   font-size: 11px;
-  color: #7a5b1e;
+  color: var(--g-text-danger);
   line-height: 1.5;
 }
 </style>

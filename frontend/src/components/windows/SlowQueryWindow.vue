@@ -98,10 +98,10 @@ onMounted(loadConns)
 .conn-select { min-width: 200px; font-size: 12px; }
 .tab-body { flex: 1; overflow: auto; padding: 2px 4px 12px; }
 .hint-box {
-  background: #fffbeb; border: 1px solid #fcd34d; color: #92400e;
+  background: #fee2e2; border: 1px solid #fcd34d; color: var(--g-text-danger);
   border-radius: 8px; padding: 10px 12px; font-size: 12px; margin-bottom: 10px;
 }
-.query-time { color: #c0392b; }
+.query-time { color: var(--g-text-danger); }
 .sql {
   font-family: Consolas, monospace; font-size: 11px; color: var(--g-text);
   word-break: break-all;

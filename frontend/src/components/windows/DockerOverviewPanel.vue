@@ -131,13 +131,13 @@ onMounted(load)
 .stat-label { font-size: 11.5px; color: var(--g-text-muted); }
 .stat-value { font-size: 22px; font-weight: 700; margin-top: 4px; }
 .stat-sub { font-size: 12px; color: var(--g-text-muted); font-weight: 400; }
-.warn { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; border-radius: 8px; padding: 7px 10px; font-size: 12px; margin-bottom: 10px; }
+.warn { background: #fee2e2; color: var(--g-text-danger); border: 1px solid #fde68a; border-radius: 8px; padding: 7px 10px; font-size: 12px; margin-bottom: 10px; }
 .section-title { font-weight: 700; font-size: 12.5px; margin: 14px 0 6px; }
 .dt.mini { width: auto; min-width: 420px; }
 .muted { color: var(--g-text-muted); }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; }
 .clean-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.keep-hint { margin-top: 6px; font-size: 11.5px; color: #b45309; }
+.keep-hint { margin-top: 6px; font-size: 11.5px; color: var(--g-text-danger); }
 .msg { margin-top: 8px; font-size: 11.5px; color: var(--g-text-muted); white-space: pre-wrap; max-height: 120px; overflow: auto; }
 .kv { display: flex; gap: 10px; font-size: 12px; margin-bottom: 4px; }
 .kv .k { width: 160px; color: var(--g-text-muted); flex-shrink: 0; }

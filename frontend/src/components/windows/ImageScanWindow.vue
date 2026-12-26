@@ -204,16 +204,16 @@ onMounted(() => {
 .tab-body { flex: 1; overflow: auto; padding: 2px 4px 12px; }
 .scan-row { display: flex; gap: 8px; margin-bottom: 10px; }
 .scan-row .ui-select { flex: 1; font-size: 12px; }
-.container-err { color: #b91c1c; font-size: 12.5px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; word-break: break-all; }
+.container-err { color: var(--g-text-danger); font-size: 12.5px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; word-break: break-all; }
 .summary { display: flex; gap: 8px; margin-bottom: 8px; }
-.ok-tip { color: #27ae60; font-size: 12px; margin-top: 6px; }
+.ok-tip { color: var(--g-text-success); font-size: 12px; margin-top: 6px; }
 .adv-area { width: 100%; font-family: Consolas, monospace; font-size: 11px; }
 .adv-row { display: flex; gap: 8px; margin: 8px 0; align-items: center; }
 .import-msg { font-size: 12px; color: var(--g-text); align-self: center; }
 .adv-count { font-size: 11px; color: var(--g-text-muted); margin-bottom: 6px; }
-.sev { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: #eef2ff; color: #4338ca; }
+.sev { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: #e6f4ff; color: var(--g-text-selected); }
 .sev.critical { background: #7f1d1d; color: #fff; }
 .sev.high { background: #c0392b; color: #fff; }
 .sev.medium { background: #f39c12; color: #fff; }
-.sev.low { background: #eef2ff; color: #4338ca; }
+.sev.low { background: #e6f4ff; color: var(--g-text-selected); }
 </style>

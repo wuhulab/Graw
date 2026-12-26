@@ -125,14 +125,14 @@ onMounted(loadNodes)
 .sync-window { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
 .toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--g-border); flex-wrap: wrap; }
 .check { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
-.msg { font-size: 12px; color: #047857; }
-.err { font-size: 12px; color: #b91c1c; }
+.msg { font-size: 12px; color: var(--g-text-success); }
+.err { font-size: 12px; color: var(--g-text-danger); }
 .grid { flex: 1; display: grid; grid-template-columns: 320px 1fr; gap: 12px; padding: 12px; min-height: 0; }
 .pane { border: 1px solid var(--g-border); border-radius: 10px; background: var(--g-surface); padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; min-height: 0; }
 .title { font-weight: 700; font-size: 12.5px; }
 .hint { font-size: 11.5px; color: var(--g-text-muted); }
 .nodes { display: flex; flex-direction: column; gap: 5px; max-height: 180px; overflow: auto; border: 1px solid var(--g-border); border-radius: 8px; padding: 6px; }
 .mono { font-family: ui-monospace, monospace; color: var(--g-text-muted); font-size: 11px; }
-.bundle { flex: 1; min-height: 0; resize: none; padding: 8px; border: 1px solid var(--g-border); border-radius: 8px; background: #0f1722; color: #d7e3f4; font-family: ui-monospace, monospace; font-size: 11.5px; }
+.bundle { flex: 1; min-height: 0; resize: none; padding: 8px; border: 1px solid var(--g-border); border-radius: 8px; background: #0f1722; color: #ffffff; font-family: ui-monospace, monospace; font-size: 11.5px; }
 .result { background: var(--g-surface-soft); border-radius: 8px; padding: 8px; font-size: 11.5px; max-height: 180px; overflow: auto; white-space: pre-wrap; margin: 0; }
 </style>

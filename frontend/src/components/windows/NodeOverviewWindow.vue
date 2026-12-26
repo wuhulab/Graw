@@ -461,14 +461,14 @@ onUnmounted(() => {
 .result-area { max-height: 200px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
 .result-row { font-size: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 4px; }
 .result-row .rc, .result-row .dur { font-size: 11px; color: var(--ui-text-secondary); }
-.ctr-item { font-size: 11px; color: #27ae60; background: var(--ui-bg-muted, #f0f3fa); border-radius: 9px; padding: 1px 8px; }
-.ctr-item.fail { color: #c0392b; }
+.ctr-item { font-size: 11px; color: var(--g-text-success); background: var(--ui-bg-muted, #f0f3fa); border-radius: 9px; padding: 1px 8px; }
+.ctr-item.fail { color: var(--g-text-danger); }
 .result-row pre {
-  width: 100%; margin: 2px 0 0; background: #0f1722; color: #d7e3f4; border-radius: 4px;
+  width: 100%; margin: 2px 0 0; background: #0f1722; color: #ffffff; border-radius: 4px;
   padding: 6px 8px; font-size: 12px; max-height: 120px; overflow: auto;
   white-space: pre-wrap; word-break: break-all;
 }
-.result-row pre.err { background: #33120f; color: #ffb3a8; }
+.result-row pre.err { background: #33120f; color: #f85149; }
 
 .cards-area { flex: 1; overflow: auto; padding: 0 2px 12px; }
 .group-block { margin-bottom: 12px; }
@@ -488,11 +488,11 @@ onUnmounted(() => {
 .card-head .chk { display: inline-flex; }
 .edit-btn { margin-left: auto; font-size: 11px; }
 .host-line { font-size: 11px; color: var(--ui-text-secondary); margin: 4px 0 2px; }
-.err-line { font-size: 12px; color: #c0392b; margin-top: 6px; }
+.err-line { font-size: 12px; color: var(--g-text-danger); margin-top: 6px; }
 
 .tag { font-size: 10px; padding: 1px 7px; border-radius: 8px; background: var(--ui-bg-muted, #f0f3fa); }
 .type-tag { color: var(--ui-text-secondary); }
-.agent-tag { color: #0a7d3b; }
+.agent-tag { color: var(--g-text-success); }
 
 .bar-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .bar-label { font-size: 11px; color: var(--ui-text-secondary); width: 34px; flex-shrink: 0; }
@@ -504,13 +504,13 @@ onUnmounted(() => {
 .bar-val small { color: var(--ui-text-secondary); }
 
 .meta-line { display: flex; gap: 12px; margin-top: 8px; font-size: 11px; color: var(--ui-text-secondary); flex-wrap: wrap; }
-.ver-line.warn { color: #d97706; }
+.ver-line.warn { color: var(--g-text-danger); }
 .tags-line { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
-.node-tag { cursor: pointer; color: #1d4ed8; }
+.node-tag { cursor: pointer; color: var(--g-text-selected); }
 
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
-.dot.ok { background: #27ae60; }
-.dot.fail { background: #c0392b; }
+.dot.ok { background: var(--g-text-success); }
+.dot.fail { background: var(--g-text-danger); }
 
 .modal-mask {
   position: fixed; inset: 0; background: var(--g-overlay);
@@ -527,6 +527,6 @@ onUnmounted(() => {
 .modal-title { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
 .modal-label { font-size: 12px; color: var(--ui-text-secondary); }
 .modal-hint { font-size: 11px; color: var(--ui-text-secondary); }
-.modal-msg { font-size: 12px; color: #c0392b; }
+.modal-msg { font-size: 12px; color: var(--g-text-danger); }
 .modal-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 </style>

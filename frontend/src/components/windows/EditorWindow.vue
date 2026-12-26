@@ -10,7 +10,7 @@
     <!-- 工具栏：文件路径（带脏标记 *）+ 保存/关闭 -->
     <div class="toolbar">
       <strong style="font-family:monospace; font-size:12px;">{{ path }}
-        <span v-if="isDirty" style="color:#ff3b30; font-weight:600;"> *</span>
+        <span v-if="isDirty" style="color:var(--g-text-danger); font-weight:600;"> *</span>
       </strong>
       <button class="btn" style="margin-left:auto;" @click="save">{{ $t('editor.save') }}</button>
       <button class="btn" @click="emit('close')">{{ $t('editor.close') }}</button>

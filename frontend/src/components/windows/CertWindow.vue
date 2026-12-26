@@ -164,8 +164,8 @@ onMounted(loadAll)   // 进入窗口即加载状态与证书列表
 .toolbar { display: flex; align-items: center; gap: 10px; margin: -10px -10px 10px -10px; flex-wrap: wrap; justify-content: space-between; }
 .global-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .status-badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-.status-badge.ok { background: #d1fae5; color: #065f46; }
-.status-badge.off { background: #fee2e2; color: #b91c1c; }
+.status-badge.ok { background: #d1fae5; color: var(--g-text-success); }
+.status-badge.off { background: #fee2e2; color: var(--g-text-danger); }
 .hint { color: var(--g-text-muted); font-size: 12px; }
 .toolbar-actions { display: flex; gap: 8px; }
 
@@ -175,7 +175,7 @@ th, td { padding: 8px 10px; border-bottom: 1px solid var(--g-border); text-align
 th { background: var(--g-surface-muted); position: sticky; top: 0; }
 tbody tr:hover { background: var(--g-surface-muted); }
 .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all; white-space: normal; }
-.warn-text { color: #b45309; font-weight: 600; }
+.warn-text { color: var(--g-text-danger); font-weight: 600; }
 
 .btn { padding: 6px 12px; border: 1px solid var(--g-border-strong); background: var(--g-surface); border-radius: 6px; cursor: pointer; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; }
 .btn:hover:not(:disabled) { background: var(--g-surface-muted); }
@@ -184,10 +184,10 @@ tbody tr:hover { background: var(--g-surface-muted); }
 .btn.primary:hover:not(:disabled) { background: var(--g-strong); }
 
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
-.badge.ok { background: #d1fae5; color: #065f46; }
+.badge.ok { background: #d1fae5; color: var(--g-text-success); }
 .badge.off { background: var(--g-surface-soft); color: var(--g-text-muted); }
-.badge.warn { background: #fed7aa; color: #9a3412; }
-.badge.danger { background: #fee2e2; color: #b91c1c; font-weight: 600; }
+.badge.warn { background: #fee2e2; color: var(--g-text-danger); }
+.badge.danger { background: #fee2e2; color: var(--g-text-danger); font-weight: 600; }
 
 .empty { text-align: center; color: var(--g-text-muted); padding: 40px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 
@@ -198,6 +198,6 @@ tbody tr:hover { background: var(--g-surface-muted); }
 .field input:focus { outline: none; border-color: #0a84ff; box-shadow: 0 0 0 3px rgba(10,132,255,0.15); }
 .field .hint { display: block; margin-top: 4px; }
 .msg { font-size: 12px; }
-.msg.ok { color: #065f46; }
-.msg.err { color: #b91c1c; }
+.msg.ok { color: var(--g-text-success); }
+.msg.err { color: var(--g-text-danger); }
 </style>

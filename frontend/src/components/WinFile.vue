@@ -134,7 +134,7 @@ onMounted(() => load(''))           // 打开窗口即载入根目录
 .file-table th, .file-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--g-border-soft); }
 .file-table th { background: var(--g-surface-soft); position: sticky; top: 0; z-index: 1; font-weight: 600; color: var(--g-text); }
 .file-table tr:hover { background: var(--g-surface-soft); }
-.file-msg { padding: 10px; color: #ff3b30; font-size: 12px; }
+.file-msg { padding: 10px; color: var(--g-text-danger); font-size: 12px; }
 .win7-btn2 { border: 1px solid var(--g-border); border-radius: 8px; background: var(--g-surface); color: var(--g-text); padding: 4px 12px; font-size: 12px; cursor: pointer; margin-right: 4px; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
 .win7-btn2:hover { background: var(--g-surface-soft); }
 .win7-btn2:active { background: var(--g-surface-hover); }

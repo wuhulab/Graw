@@ -150,7 +150,7 @@ onMounted(load)
 .field .label { display: block; font-size: 11px; color: var(--g-text); font-weight: 600; margin-bottom: 4px; }
 .note-input { width: 100%; padding: 8px; border: 1px solid var(--g-border-strong); border-radius: 6px; font-size: 13px; box-sizing: border-box; font-family: inherit; }
 .card-actions { display: flex; gap: 8px; }
-.err-text { color: #b91c1c; font-size: 12px; }
+.err-text { color: var(--g-text-danger); font-size: 12px; }
 .btn { padding: 6px 12px; border: 1px solid var(--g-border-strong); background: var(--g-surface); border-radius: 6px; cursor: pointer; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; }
 .btn:hover:not(:disabled) { background: var(--g-surface-muted); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }

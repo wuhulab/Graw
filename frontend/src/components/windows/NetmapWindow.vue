@@ -224,7 +224,7 @@ onMounted(async () => {
 .nm-form-row { display: flex; align-items: center; gap: 8px; }
 .nm-form-row label { width: 70px; flex: none; font-size: 12px; color: var(--g-text-secondary); }
 .nm-form-row .ui-input { flex: 1; }
-.nm-form-err { color: #c0392b; font-size: 12px; }
+.nm-form-err { color: var(--g-text-danger); font-size: 12px; }
 .nm-form-actions { display: flex; align-items: center; gap: 8px; }
 .nm-row { margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
 .nm-row-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

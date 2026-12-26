@@ -36,7 +36,7 @@
       <div>点击「开始体检」扫描系统安全隐患</div>
     </div>
     <div v-else-if="report.items.length === 0" class="empty">
-      <ShieldCheck :size="40" style="color:#16a34a;" />
+      <ShieldCheck :size="40" style="color:var(--g-text-success);" />
       <div>未发现明显安全隐患，继续保持！</div>
     </div>
 
@@ -119,15 +119,15 @@ async function run() {
 .toolbar-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .score-txt { font-size: 12px; color: var(--g-text); margin-right: 6px; }
 .score-txt b { font-size: 16px; }
-.score-txt b.good { color: #16a34a; }
-.score-txt b.warn { color: #d97706; }
-.score-txt b.bad { color: #dc2626; }
+.score-txt b.good { color: var(--g-text-success); }
+.score-txt b.warn { color: var(--g-text-danger); }
+.score-txt b.bad { color: var(--g-text-danger); }
 
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
-.badge.total { background: #e0e7ff; color: #3730a3; }
-.badge.high, .badge.lv-high { background: #fee2e2; color: #b91c1c; }
-.badge.med, .badge.lv-medium { background: #ffedd5; color: #c2410c; }
-.badge.low, .badge.lv-low { background: #d1fae5; color: #065f46; }
+.badge.total { background: #e6f4ff; color: var(--g-text-selected); }
+.badge.high, .badge.lv-high { background: #fee2e2; color: var(--g-text-danger); }
+.badge.med, .badge.lv-medium { background: #fee2e2; color: var(--g-text-danger); }
+.badge.low, .badge.lv-low { background: #d1fae5; color: var(--g-text-success); }
 .badge.lv-high, .badge.lv-medium, .badge.lv-low { font-weight: 600; }
 
 .btn { padding: 6px 12px; border: 1px solid var(--g-border-strong); background: var(--g-surface); border-radius: 6px; cursor: pointer; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; }

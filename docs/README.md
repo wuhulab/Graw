@@ -26,6 +26,7 @@
 | [docs/node-agent.md](./node-agent.md) | 子节点 Agent 部署与接入**实操**：收取模式开关、成对密钥轮换、JWT 换取、纳管步骤、能力门控、排障 | 运维 / 多节点管理者 |
 | [docs/app-store-recipe.md](./app-store-recipe.md) | 面板侧应用商店机制：索引拉取、安装流程、落盘位置、自定义 compose、与 GPOP 的取舍 | 运维 / 配方作者 |
 | [docs/api-overview.md](./api-overview.md) | API 概览：鉴权模型、公共端点、WebSocket 鉴权、路由分组总表、错误约定、调试 | 集成开发者 |
+| [docs/design-philosophy.md](./design-philosophy.md) | 设计思想：字体颜色只用「黑/白 + 选中蓝 + 红/绿」、明暗主题与界面约定 | 改界面的开发者 |
 | [GETMEREAD/README.md](../GETMEREAD/README.md) | 「大白话」运行逻辑文档索引（原理向，非操纵向） | 想理解内部原理的人 |
 
 ### GETMEREAD 运行逻辑文档（11 篇）

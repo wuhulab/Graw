@@ -164,7 +164,7 @@ onMounted(loadAll)
 .toolbar { display: flex; align-items: center; gap: 10px; margin: -10px -10px 10px -10px; flex-wrap: wrap; justify-content: space-between; }
 .global-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-.status-badge.ok { background: #d1fae5; color: #065f46; }
+.status-badge.ok { background: #d1fae5; color: var(--g-text-success); }
 .status-badge.off { background: var(--g-surface-soft); color: var(--g-text-muted); }
 .hint { color: var(--g-text-muted); font-size: 12px; }
 .toolbar-actions { display: flex; gap: 8px; }
@@ -182,7 +182,7 @@ tbody tr:hover { background: var(--g-surface-muted); }
 .table-hint { margin: 6px 2px; }
 
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
-.badge.ok { background: #d1fae5; color: #065f46; }
+.badge.ok { background: #d1fae5; color: var(--g-text-success); }
 
 .php-select { padding: 5px 8px; border: 1px solid var(--g-border-strong); border-radius: 6px; font-size: 12.5px; font-family: inherit; background: var(--g-surface); }
 .php-select:focus { outline: none; border-color: #0a84ff; }

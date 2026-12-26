@@ -392,7 +392,7 @@ onMounted(load)   // 进入窗口即加载
 .conn-card { border: 1px solid var(--g-border); border-radius: 10px; padding: 12px; background: var(--g-surface); }
 .conn-head { margin-bottom: 8px; }
 .conn-title { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 6px; }
-.tag { background: #eef2ff; color: #3730a3; font-size: 11px; padding: 2px 6px; border-radius: 4px; }
+.tag { background: #e6f4ff; color: var(--g-text-selected); font-size: 11px; padding: 2px 6px; border-radius: 4px; }
 .acct-form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--g-border-soft); }
 .acct-form .ui-input { flex: 1 1 160px; }
 .actions { display: flex; gap: 4px; align-items: center; }
@@ -401,5 +401,5 @@ onMounted(load)   // 进入窗口即加载
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 .conn-addr { color: var(--g-text-muted); font-size: 12px; margin-top: 4px; }
 .conn-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.cluster-json { background: #0f1722; color: #d7e3f4; border-radius: 8px; padding: 10px; font-size: 11.5px; max-height: 420px; overflow: auto; white-space: pre-wrap; margin: 8px 0; }
+.cluster-json { background: #0f1722; color: #ffffff; border-radius: 8px; padding: 10px; font-size: 11.5px; max-height: 420px; overflow: auto; white-space: pre-wrap; margin: 8px 0; }
 </style>

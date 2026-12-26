@@ -544,7 +544,7 @@ onMounted(async () => {
     fontFamily: 'Consolas, "Courier New", monospace',
     fontSize: 13,
     cursorBlink: true,
-    theme: { background: '#1e1e1e', foreground: '#d4d4d4' }
+    theme: { background: '#1e1e1e', foreground: '#ffffff' }
   })
   fit = new FitAddon()
   term.loadAddon(fit)
@@ -587,7 +587,7 @@ onBeforeUnmount(() => {
   gap: 4px;
   margin-left: 10px;
   font-size: 12px;
-  color: #d4d4d4;
+  color: #ffffff;
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
@@ -610,7 +610,7 @@ onBeforeUnmount(() => {
 .term-ctx-menu .menu-item {
   padding: 6px 16px;
   font-size: 13px;
-  color: #d4d4d4;
+  color: #ffffff;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -630,7 +630,7 @@ onBeforeUnmount(() => {
   flex: none;
 }
 .term-cmd-prompt {
-  color: #4ec9b0;
+  color: #3fb950;
   font-family: Consolas, "Courier New", monospace;
   font-size: 14px;
   line-height: 1;
@@ -642,7 +642,7 @@ onBeforeUnmount(() => {
   padding: 6px 8px;
   font-family: Consolas, "Courier New", monospace;
   font-size: 13px;
-  color: #d4d4d4;
+  color: #ffffff;
   background: #1e1e1e;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 6px;

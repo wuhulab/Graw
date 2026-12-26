@@ -51,7 +51,7 @@
     <!-- 使用经典算法时的安全警告弹窗 -->
     <div v-if="warnOpen" class="ui-modal-overlay" @click.self="cancelWarning">
       <div class="ui-modal">
-        <h3><AlertTriangle :size="18" style="color:#d97706;" /> 安全警告</h3>
+        <h3><AlertTriangle :size="18" style="color:var(--g-text-danger);" /> 安全警告</h3>
         <p class="warn-text">此算法不可安全，建议不要使用</p>
         <p class="warn-sub">
           当前选择的算法「{{ legacyLabel }}」不具备抗量子能力，存在被量子计算攻击的风险。
@@ -132,14 +132,14 @@ async function doCreate() {
 
 <style scoped>
 .gen-key-window { padding: 14px; }
-.error-box { color: #b91c1c; font-size: 12.5px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; word-break: break-all; }
+.error-box { color: var(--g-text-danger); font-size: 12.5px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; word-break: break-all; }
 .security-warning {
   display: flex; align-items: center; gap: 6px;
-  color: #b45309; font-size: 12.5px; font-weight: 600;
-  background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px;
+  color: var(--g-text-danger); font-size: 12.5px; font-weight: 600;
+  background: #fee2e2; border: 1px solid #fcd34d; border-radius: 8px;
   padding: 8px 10px; margin-bottom: 8px;
 }
 .pq-hint { font-size: 11px; color: var(--g-text-muted); line-height: 1.6; margin-bottom: 10px; }
-.warn-text { color: #b45309; font-size: 14px; font-weight: 600; margin: 0 0 8px; }
+.warn-text { color: var(--g-text-danger); font-size: 14px; font-weight: 600; margin: 0 0 8px; }
 .warn-sub { color: var(--g-text-muted); font-size: 12.5px; line-height: 1.7; margin: 0; }
 </style>

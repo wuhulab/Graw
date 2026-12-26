@@ -112,7 +112,7 @@
     <div v-if="tab === 'history'" class="tab-body">
       <div v-if="loading" class="ui-empty">{{ $t('common.loading') }}</div>
       <div v-else-if="history.length === 0" class="ui-empty">
-        <ShieldCheck :size="40" style="color:#2a8f3c;" />
+        <ShieldCheck :size="40" style="color:var(--g-text-success);" />
         <div>{{ $t('tamper.historyEmpty') }}</div>
       </div>
       <div v-else class="ui-table-wrap">
@@ -400,10 +400,10 @@ onMounted(() => {
 .toolbar { display: flex; align-items: center; gap: 10px; margin: 0 -10px 10px 0; flex-wrap: wrap; justify-content: space-between; }
 .global-status { display: flex; align-items: center; gap: 8px; }
 .status-badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-.status-badge.ok { background: #d1fae5; color: #065f46; }
-.status-badge.warn { background: #fed7aa; color: #9a3412; }
-.status-badge.off { background: #fee2e2; color: #b91c1c; }
-.remain { font-size: 12px; color: #9a3412; }
+.status-badge.ok { background: #d1fae5; color: var(--g-text-success); }
+.status-badge.warn { background: #fee2e2; color: var(--g-text-danger); }
+.status-badge.off { background: #fee2e2; color: var(--g-text-danger); }
+.remain { font-size: 12px; color: var(--g-text-danger); }
 .toolbar-actions { display: flex; gap: 8px; }
 
 .tab-body { flex: 1; overflow: auto; }
@@ -412,10 +412,10 @@ onMounted(() => {
 .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all; white-space: normal; }
 .sub { font-size: 10px; color: var(--g-text-muted); }
 .actions-cell { display: flex; gap: 4px; }
-.danger-text { color: #b91c1c; }
-.warn-text { color: #b91c1c; }
-.danger-title { color: #b91c1c; }
-.error { color: #b91c1c; font-size: 12.5px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
-.danger-box { background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px 14px; font-size: 13px; color: #7f1d1d; line-height: 1.7; }
+.danger-text { color: var(--g-text-danger); }
+.warn-text { color: var(--g-text-danger); }
+.danger-title { color: var(--g-text-danger); }
+.error { color: var(--g-text-danger); font-size: 12.5px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
+.danger-box { background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px 14px; font-size: 13px; color: var(--g-text-danger); line-height: 1.7; }
 .danger-box p { margin: 4px 0; }
 </style>

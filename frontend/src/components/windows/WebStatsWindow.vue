@@ -453,7 +453,7 @@ onUnmounted(() => {
 .sel { padding: 4px 6px; border: 1px solid var(--g-border-strong); border-radius: 6px; font-size: 12px; background: var(--g-surface); }
 .domain-input { padding: 4px 8px; border: 1px solid var(--g-border-strong); border-radius: 6px; font-size: 12px; width: 170px; }
 .status { font-size: 12px; color: var(--g-text-muted); }
-.status.err { color: #b91c1c; }
+.status.err { color: var(--g-text-danger); }
 
 /* P1：页签 / 实时 / 明细 / 访客 */
 .mode-tabs { display: inline-flex; border: 1px solid var(--g-border-strong); border-radius: 7px; overflow: hidden; }
@@ -466,7 +466,7 @@ onUnmounted(() => {
 .mini-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .mini-table th, .mini-table td { border-bottom: 1px solid var(--g-border); padding: 5px 6px; text-align: left; }
 .mini-table th { color: var(--g-text-muted); font-weight: 600; position: sticky; top: 0; background: var(--g-surface); }
-.mini-table td.bad { color: #b91c1c; }
+.mini-table td.bad { color: var(--g-text-danger); }
 .path-cell { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ua-cell { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--g-text-muted); }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
@@ -476,7 +476,7 @@ onUnmounted(() => {
 .card { border: 1px solid var(--g-border); border-radius: 10px; padding: 12px 14px; background: var(--g-surface); }
 .card .num { font-size: 22px; font-weight: 700; color: var(--g-text); }
 .card .label { font-size: 11px; color: var(--g-text-muted); margin-top: 2px; }
-.hint-warn { font-size: 12px; color: #b45309; background: #fef3c7; border: 1px solid #fde68a; border-radius: 8px; padding: 6px 10px; margin-bottom: 10px; }
+.hint-warn { font-size: 12px; color: var(--g-text-danger); background: #fee2e2; border: 1px solid #fde68a; border-radius: 8px; padding: 6px 10px; margin-bottom: 10px; }
 
 .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .chart-box { border: 1px solid var(--g-border); border-radius: 10px; padding: 10px; background: var(--g-surface); }

@@ -147,7 +147,7 @@ async function submit() {
   font-size: 16px;
 }
 .warn-icon {
-  color: #d97706;
+  color: var(--g-text-danger);
   flex-shrink: 0;
 }
 .confirm-msg {
@@ -179,7 +179,7 @@ async function submit() {
 .confirm-err {
   margin: 0;
   font-size: 12px;
-  color: #dc2626;
+  color: var(--g-text-danger);
 }
 .confirm-actions {
   display: flex;

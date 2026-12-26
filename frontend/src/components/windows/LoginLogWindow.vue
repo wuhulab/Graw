@@ -215,11 +215,11 @@ onMounted(refresh)
 .loginlog-window { padding: 0; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; } /* 内嵌聚合窗口：外边距由父容器提供 */
 .toolbar { display: flex; align-items: center; gap: 10px; margin: 0 -10px 8px 0; flex-wrap: wrap; justify-content: space-between; }
 .global-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #dbeafe; color: #1e40af; }
+.status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e6f4ff; color: var(--g-text-selected); }
 .stat { font-size: 12px; color: var(--g-text-muted); }
-.stat.ok { color: #065f46; }
-.stat.err { color: #b91c1c; }
-.stat.warn { color: #9a3412; }
+.stat.ok { color: var(--g-text-success); }
+.stat.err { color: var(--g-text-danger); }
+.stat.warn { color: var(--g-text-danger); }
 .toolbar-actions { display: flex; gap: 8px; align-items: center; }
 .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--g-text); cursor: pointer; }
 .toggle input { cursor: pointer; }
@@ -240,15 +240,15 @@ tbody tr:hover { background: var(--g-surface-muted); }
 .btn { padding: 6px 12px; border: 1px solid var(--g-border-strong); background: var(--g-surface); border-radius: 6px; cursor: pointer; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; }
 .btn:hover:not(:disabled) { background: var(--g-surface-muted); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.danger-text { color: #b91c1c; }
+.danger-text { color: var(--g-text-danger); }
 
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; margin-right: 4px; }
-.badge.ok { background: #d1fae5; color: #065f46; }
-.badge.err { background: #fee2e2; color: #b91c1c; }
-.badge.warn { background: #fed7aa; color: #9a3412; }
+.badge.ok { background: #d1fae5; color: var(--g-text-success); }
+.badge.err { background: #fee2e2; color: var(--g-text-danger); }
+.badge.warn { background: #fee2e2; color: var(--g-text-danger); }
 
 .empty { text-align: center; color: var(--g-text-muted); padding: 40px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .msg { font-size: 12.5px; margin-top: 10px; }
-.msg.ok { color: #065f46; }
-.msg.err { color: #b91c1c; }
+.msg.ok { color: var(--g-text-success); }
+.msg.err { color: var(--g-text-danger); }
 </style>

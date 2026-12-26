@@ -411,8 +411,8 @@ onBeforeUnmount(() => { if (pollTimer) clearInterval(pollTimer) })
 <style scoped>
 .vpn-window { display: flex; flex-direction: column; height: 100%; padding: 10px; box-sizing: border-box; }
 .vpn-body { flex: 1; overflow: auto; padding: 8px 4px 12px; display: flex; flex-direction: column; gap: 10px; }
-.vpn-msg { margin: 6px 2px 0; font-size: 12px; color: #166534; }
-.vpn-msg.warn { color: #b45309; }
+.vpn-msg { margin: 6px 2px 0; font-size: 12px; color: var(--g-text-success); }
+.vpn-msg.warn { color: var(--g-text-danger); }
 .vpn-section { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .vpn-sec-title { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .vpn-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }

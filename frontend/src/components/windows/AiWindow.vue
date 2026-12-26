@@ -268,7 +268,7 @@ onMounted(loadAccounts)
 .tabs { display: flex; align-items: center; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--g-border); }
 .tab { border: none; background: transparent; color: var(--g-text-muted); font-size: 12px; padding: 4px 10px; border-radius: 7px; cursor: pointer; }
 .tab.active { background: var(--g-surface-soft); color: var(--g-text); font-weight: 600; }
-.err { color: #b91c1c; font-size: 12px; margin-left: auto; }
+.err { color: var(--g-text-danger); font-size: 12px; margin-left: auto; }
 .body { flex: 1; overflow: auto; padding: 10px 12px; }
 .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
 .hint { font-size: 11.5px; color: var(--g-text-muted); }
@@ -287,5 +287,5 @@ onMounted(loadAccounts)
 .inp, .area { padding: 6px 8px; border: 1px solid var(--g-border); border-radius: 8px; background: var(--g-surface); color: var(--g-text); font-size: 12px; }
 .area { resize: vertical; font-family: ui-monospace, monospace; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
-.result { background: #0f1722; color: #d7e3f4; border-radius: 8px; padding: 8px; font-size: 12px; white-space: pre-wrap; max-height: 240px; overflow: auto; margin: 0; }
+.result { background: #0f1722; color: #ffffff; border-radius: 8px; padding: 8px; font-size: 12px; white-space: pre-wrap; max-height: 240px; overflow: auto; margin: 0; }
 </style>

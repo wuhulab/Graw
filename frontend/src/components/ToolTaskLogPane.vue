@@ -159,7 +159,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   background: #1e1e1e;
-  color: #cbd5e1;
+  color: #ffffff;
   font-size: 12px;
   min-height: 0;
 }
@@ -179,28 +179,28 @@ onUnmounted(() => {
   max-width: 360px;
   padding: 3px 6px;
   font-size: 12px;
-  color: #e2e8f0;
+  color: #ffffff;
   background: #1e1e1e;
   border: 1px solid #3c3c3c;
   border-radius: 5px;
   outline: none;
 }
-.ttl-head-title { font-weight: 600; color: #cbd5e1; }
+.ttl-head-title { font-weight: 600; color: #ffffff; }
 .ttl-badge {
   flex: none;
   padding: 1px 8px;
   border-radius: 999px;
   font-size: 10.5px;
   background: #333;
-  color: #cbd5e1;
+  color: #ffffff;
 }
-.ttl-badge.running { background: #3b2f10; color: #fbbf24; }
-.ttl-badge.error { background: #3b1616; color: #f87171; }
-.ttl-badge.completed { background: #123324; color: #34d399; }
+.ttl-badge.running { background: #3b1616; color: #f85149; }
+.ttl-badge.error { background: #3b1616; color: #f85149; }
+.ttl-badge.completed { background: #123324; color: #3fb950; }
 .ttl-live {
   flex: none;
   font-size: 11px;
-  color: #60a5fa;
+  color: #4da3ff;
   animation: ttl-blink 1.2s infinite;
 }
 @keyframes ttl-blink { 50% { opacity: 0.4; } }
@@ -211,7 +211,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.55);
   font-size: 12px;
   padding: 20px;
 }
@@ -227,10 +227,10 @@ onUnmounted(() => {
   cursor: text;
 }
 .ttl-line { display: flex; gap: 6px; white-space: pre-wrap; word-break: break-all; }
-.ttl-line.log .ttl-text { color: #cbd5e1; }
-.ttl-line.status .ttl-text { color: #60a5fa; font-weight: 600; }
-.ttl-line.error .ttl-text { color: #f87171; font-weight: 600; }
-.ttl-line.result .ttl-text { color: #4ade80; font-weight: 600; }
-.ttl-arrow { flex: none; color: #475569; width: 12px; }
+.ttl-line.log .ttl-text { color: #ffffff; }
+.ttl-line.status .ttl-text { color: #4da3ff; font-weight: 600; }
+.ttl-line.error .ttl-text { color: #f85149; font-weight: 600; }
+.ttl-line.result .ttl-text { color: #3fb950; font-weight: 600; }
+.ttl-arrow { flex: none; color: rgba(255, 255, 255, 0.55); width: 12px; }
 .ttl-text { min-width: 0; }
 </style>

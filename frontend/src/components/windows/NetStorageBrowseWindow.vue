@@ -297,9 +297,9 @@ onMounted(() => load('/'))   // 挂载后从根目录开始浏览
   min-width: 140px; padding: 4px 0;
 }
 .proto-tag { background: var(--g-accent-soft); color: var(--g-text); border-radius: 10px; font-size: 11px; padding: 3px 9px; font-weight: 600; }
-.proto-tag.tag-smb { background: #fff4e6; color: #b4640a; }
-.proto-tag.tag-webdav { background: #eafaf0; color: #1a7f4a; }
-.proto-tag.tag-s3 { background: #fdf1f6; color: #b8336e; }
+.proto-tag.tag-smb { background: var(--g-surface-soft); color: var(--g-text-secondary); }
+.proto-tag.tag-webdav { background: #eafaf0; color: var(--g-text-success); }
+.proto-tag.tag-s3 { background: var(--g-surface-soft); color: var(--g-text-secondary); }
 .empty { color: var(--g-text-muted); text-align: center; padding: 40px 0; font-size: 13px; }
 .editor-area { width: 100%; height: 300px; font-family: ui-monospace, monospace; font-size: 12px; border: 1px solid var(--g-border); border-radius: 6px; padding: 8px; resize: vertical; }
 </style>

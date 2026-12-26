@@ -690,7 +690,7 @@ watch(searching, (v) => {
 .pnl-host:hover { background: var(--g-primary-ring); }
 .pnl-host-chev { flex-shrink: 0; transition: transform 0.2s; }
 .pnl-host-chev.open { transform: rotate(180deg); }
-.pnl-host.remote { color: #7a3ce8; background: rgba(122, 60, 232, 0.08); border-color: rgba(122, 60, 232, 0.25); }
+.pnl-host.remote { color: var(--g-text-selected); background: rgba(122, 60, 232, 0.08); border-color: rgba(122, 60, 232, 0.25); }
 .pnl-host.remote:hover { background: rgba(122, 60, 232, 0.14); }
 .pnl-host-menu { min-width: 200px; max-height: 300px; overflow-y: auto; }
 .pnl-host-menu .pnl-drop-item { justify-content: flex-start; gap: 8px; }
@@ -735,7 +735,7 @@ watch(searching, (v) => {
   text-align: left;
 }
 .pnl-drop-item:hover { background: var(--g-nav-hover-bg); color: var(--g-nav-hover-fg); }
-.pnl-drop-item.danger:hover { background: rgba(229, 72, 77, 0.08); color: #e5484d; }
+.pnl-drop-item.danger:hover { background: rgba(229, 72, 77, 0.08); color: var(--g-text-danger); }
 .pnl-drop-enter-active, .pnl-drop-leave-active { transition: opacity 0.15s, transform 0.15s; }
 .pnl-drop-enter-from, .pnl-drop-leave-to { opacity: 0; transform: translateY(-4px); }
 
@@ -1025,7 +1025,7 @@ html[data-theme="dark"] .pnl-menu::-webkit-scrollbar-thumb:hover {
   cursor: pointer;
   flex-shrink: 0;
 }
-.pnl-tab-close:hover { background: var(--g-active); color: #e5484d; }
+.pnl-tab-close:hover { background: var(--g-active); color: var(--g-text-danger); }
 .pnl-tab-lock { display: inline-flex; align-items: center; justify-content: center; width: 18px; color: var(--g-text-faint); flex-shrink: 0; }
 
 /* 内容区 */
@@ -1044,9 +1044,9 @@ html[data-theme="dark"] .pnl-menu::-webkit-scrollbar-thumb:hover {
   height: 100%;
   background: var(--g-bg-page);
 }
-.pnl-empty-icon { color: #c7c7cc; }
+.pnl-empty-icon { color: var(--g-text-faint); }
 .pnl-empty-text { font-size: 14px; font-weight: 600; color: var(--g-text-muted); }
-.pnl-empty-sub { font-size: 12px; color: #aeaeb2; }
+.pnl-empty-sub { font-size: 12px; color: var(--g-text-faint); }
 
 /* ---- 页脚：社区版版权 + 版本号（位于主内容列底部，左侧紧贴菜单栏右侧） ---- */
 .pnl-footer {

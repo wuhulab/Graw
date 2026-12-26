@@ -169,22 +169,22 @@ onMounted(loadAll)
 .sel { padding: 6px 8px; border: 1px solid var(--g-border-strong); border-radius: 6px; font-size: 12px; background: var(--g-surface); min-width: 180px; }
 .preview { margin-top: 12px; }
 .preview-title { font-size: 11px; color: var(--g-text-muted); margin-bottom: 6px; }
-.code { background: var(--g-code-bg); color: #e2e8f0; border-radius: 8px; padding: 10px 12px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; line-height: 1.6; overflow: auto; max-height: 200px; margin: 0; }
+.code { background: var(--g-code-bg); color: #ffffff; border-radius: 8px; padding: 10px 12px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; line-height: 1.6; overflow: auto; max-height: 200px; margin: 0; }
 .btn { padding: 6px 12px; border: 1px solid var(--g-border-strong); background: var(--g-surface); border-radius: 6px; cursor: pointer; font-size: 12.5px; display: inline-flex; align-items: center; gap: 5px; }
 .btn:hover:not(:disabled) { background: var(--g-surface-muted); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn.primary { background: var(--g-strong); color: #fff; border-color: #111827; }
 .btn.primary:hover:not(:disabled) { background: var(--g-strong); }
 .msg { margin-top: 10px; font-size: 12px; padding: 6px 10px; border-radius: 6px; }
-.msg.ok { background: #d1fae5; color: #065f46; }
-.msg.err { background: #fee2e2; color: #b91c1c; }
+.msg.ok { background: #d1fae5; color: var(--g-text-success); }
+.msg.err { background: #fee2e2; color: var(--g-text-danger); }
 .empty { color: var(--g-text-muted); font-size: 12px; padding: 16px 0; text-align: center; }
 .dt { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .dt th, .dt td { padding: 7px 10px; border-bottom: 1px solid var(--g-border); text-align: left; }
 .dt th { background: var(--g-surface-muted); font-size: 11px; color: var(--g-text-muted); }
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
-.badge.ok { background: #d1fae5; color: #065f46; }
+.badge.ok { background: #d1fae5; color: var(--g-text-success); }
 .badge.off { background: var(--g-surface-soft); color: var(--g-text-muted); }
-.badge.info { background: #dbeafe; color: #1d4ed8; }
+.badge.info { background: #e6f4ff; color: var(--g-text-selected); }
 .muted { color: var(--g-text-muted); font-size: 12px; }
 </style>

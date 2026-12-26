@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: #1d1d1f;
+  background: var(--g-text);
 }
 .taskbar-item:hover {
   background: var(--g-hover);

@@ -415,7 +415,7 @@ onMounted(load)
 .stack { display: flex; flex-direction: column; gap: 10px; }
 .switch-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--g-text); }
 .switch-row input { accent-color: var(--g-primary); }
-.adv-code { margin: 0; padding: 10px; min-height: 240px; max-height: 52vh; overflow: auto; background: var(--g-code-bg, #1f2329); color: var(--g-text); border: 1px solid var(--g-border); border-radius: 8px; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+.adv-code { margin: 0; padding: 10px; min-height: 240px; max-height: 52vh; overflow: auto; background: var(--g-code-bg, #1f2329); color: #ffffff; border: 1px solid var(--g-border); border-radius: 8px; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
 .adv-raw { min-height: 320px; height: 52vh; font-size: 12px; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 </style>

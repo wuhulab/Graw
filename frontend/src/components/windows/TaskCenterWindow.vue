@@ -277,22 +277,22 @@ onUnmounted(() => {
 @keyframes slide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
 
 .badge { font-size: 10.5px; padding: 1px 8px; border-radius: 999px; flex-shrink: 0; }
-.badge.running { background: #fffbeb; color: #b45309; }
-.badge.error { background: #fef2f2; color: #b91c1c; }
-.badge.completed { background: #ecfdf5; color: #047857; }
+.badge.running { background: #fee2e2; color: var(--g-text-danger); }
+.badge.error { background: #fef2f2; color: var(--g-text-danger); }
+.badge.completed { background: #ecfdf5; color: var(--g-text-success); }
 
 .log-head { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .log-title { font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.live { font-size: 11px; color: #2563eb; margin-left: auto; animation: blink 1.2s infinite; }
+.live { font-size: 11px; color: var(--g-text-selected); margin-left: auto; animation: blink 1.2s infinite; }
 @keyframes blink { 50% { opacity: .4; } }
 
 .log-box { flex: 1; min-height: 0; overflow-y: auto; background: var(--g-code-bg); border-radius: 8px; padding: 10px; font-family: Consolas, monospace; font-size: 12px; line-height: 1.55; user-select: text; cursor: text; }
 .line { display: flex; gap: 6px; white-space: pre-wrap; word-break: break-all; }
-.line.log .text { color: #cbd5e1; }
-.line.status .text { color: #60a5fa; font-weight: 600; }
-.line.error .text { color: #f87171; font-weight: 600; }
-.line.result .text { color: #4ade80; font-weight: 600; }
-.arrow { flex-shrink: 0; color: #475569; }
+.line.log .text { color: #ffffff; }
+.line.status .text { color: #4da3ff; font-weight: 600; }
+.line.error .text { color: #f85149; font-weight: 600; }
+.line.result .text { color: #3fb950; font-weight: 600; }
+.arrow { flex-shrink: 0; color: rgba(255, 255, 255, 0.55); }
 
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

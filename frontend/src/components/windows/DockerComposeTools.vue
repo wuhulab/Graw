@@ -187,7 +187,7 @@ async function remove(tpl) {
 .inp, .area { padding: 6px 8px; border: 1px solid var(--g-border); border-radius: 8px; background: var(--g-surface); color: var(--g-text); font-size: 12px; }
 .area { min-height: 220px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 6px; }
-.err { color: #b91c1c; font-size: 12px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 6px 8px; white-space: pre-wrap; }
+.err { color: var(--g-text-danger); font-size: 12px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 6px 8px; white-space: pre-wrap; }
 .save-box { border: 1px solid var(--g-border); border-radius: 10px; padding: 10px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
 .save-title { font-weight: 700; font-size: 12.5px; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 12px; }

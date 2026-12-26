@@ -689,12 +689,12 @@ onMounted(() => {
 .script-item:hover { border-color: #111827; }
 .script-item .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .script-item .desc { color: var(--g-text-muted); font-size: 12px; }
-.script-item .code { margin: 0; background: #0f1115; color: #d1d5db; border-radius: 8px; padding: 10px; font-size: 12px; font-family: ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto; }
+.script-item .code { margin: 0; background: #0f1115; color: #ffffff; border-radius: 8px; padding: 10px; font-size: 12px; font-family: ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto; }
 .script-item .ops { display: flex; gap: 6px; }
 .tag { font-size: 11px; background: var(--g-surface-soft); border: 1px solid var(--g-border); color: var(--g-text-muted); border-radius: 999px; padding: 1px 8px; }
-.tag-danger { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.tag-danger { background: #fef2f2; color: var(--g-text-danger); border-color: #fecaca; }
 .empty-box { color: var(--g-text-muted); text-align: center; padding: 26px 0; font-size: 13px; }
-.warn { color: #92400e; font-size: 12px; background: #fef3c7; border: 1px solid #fde68a; border-radius: 6px; padding: 8px 10px; }
+.warn { color: var(--g-text-danger); font-size: 12px; background: #fee2e2; border: 1px solid #fde68a; border-radius: 6px; padding: 8px 10px; }
 .warn code { font-family: ui-monospace, Menlo, Consolas, monospace; }
 
 .result-area { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
@@ -708,9 +708,9 @@ onMounted(() => {
 .btn.mini { padding: 3px 8px; font-size: 12px; }
 .btn.primary { background: var(--g-strong); color: #fff; border-color: #111827; }
 .btn.primary:hover:not(:disabled) { background: var(--g-strong); }
-.btn.danger { color: #b91c1c; }
+.btn.danger { color: var(--g-text-danger); }
 
-.error { color: #b91c1c; font-size: 12.5px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 8px 10px; }
+.error { color: var(--g-text-danger); font-size: 12.5px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 8px 10px; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 </style>

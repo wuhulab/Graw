@@ -117,7 +117,7 @@ function ringOption(percent, color) {
         fontSize: decimals ? 11 : 14,
         fontWeight: 'bold',
         // Canvas 图表无法读取 CSS 变量：暗色主题下中心百分比改用浅色
-        color: settings.theme === 'dark' ? '#e8e9ed' : '#0a3d7a'
+        color: settings.theme === 'dark' ? '#ffffff' : '#000000'
       },
       data: [
         { value: p, itemStyle: { color } },
@@ -186,7 +186,7 @@ const storageOption = computed(() => ringOption(props.overview?.storage?.percent
 /* 过热高亮：与环形图告警红保持一致 */
 .temp-item.hot,
 .temp-item.hot .temp-val {
-  color: #f5222d;
+  color: var(--g-text-danger);
   font-weight: 600;
 }
 .temp-more {

@@ -166,7 +166,7 @@ function cancel() {
 .form .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .radio-row { display: flex; gap: 16px; }
 .radio { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--g-text); cursor: pointer; }
-.err { margin: 0; font-size: 12px; color: #dc2626; }
+.err { margin: 0; font-size: 12px; color: var(--g-text-danger); }
 .btn { padding: 6px 12px; border: 1px solid var(--g-border-strong); background: var(--g-surface); border-radius: 6px; cursor: pointer; font-size: 13px; }
 .btn.primary { background: var(--g-strong); color: #fff; border-color: #111827; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }

@@ -311,7 +311,7 @@ onUnmounted(() => {
 .auto { font-size: 12px; color: var(--g-text-muted); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .auto input { cursor: pointer; }
 .status { font-size: 12px; color: var(--g-text-muted); }
-.status.err { color: #b91c1c; }
+.status.err { color: var(--g-text-danger); }
 
 .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .chart-box { border: 1px solid var(--g-border); border-radius: 10px; padding: 10px; background: var(--g-surface); }
@@ -322,6 +322,6 @@ onUnmounted(() => {
 .btn { padding: 5px 10px; border: 1px solid var(--g-border-strong); background: var(--g-surface); border-radius: 6px; cursor: pointer; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
 .btn:hover:not(:disabled) { background: var(--g-surface-muted); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn.danger { color: #b91c1c; border-color: #fca5a5; }
+.btn.danger { color: var(--g-text-danger); border-color: #fca5a5; }
 .btn.danger:hover:not(:disabled) { background: #fef2f2; }
 </style>

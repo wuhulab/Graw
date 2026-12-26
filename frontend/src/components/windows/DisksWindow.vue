@@ -179,13 +179,13 @@ onUnmounted(() => clearInterval(timer))   // 窗口关闭时清理定时器，�
 
 <style scoped>
 .badge { font-size: 10px; padding: 1px 6px; border-radius: 4px; color: #fff; margin-left: 4px; vertical-align: 1px; }
-.badge-sys { background: #f5a623; }
+.badge-sys { background: var(--g-text-selected); }
 .usage-wrap { display: flex; align-items: center; gap: 6px; }
 .usage-bar { flex: 1; height: 6px; background: var(--g-border); border-radius: 3px; overflow: hidden; min-width: 60px; }
 .usage-fill { height: 100%; border-radius: 3px; transition: width .2s; }
 .usage-text { font-size: 11px; color: var(--g-text-muted); width: 40px; text-align: right; }
-.op-disabled { color: #b0b0b6; font-size: 12px; }
-.op-mounted { color: #22b8cf; font-size: 12px; }
+.op-disabled { color: var(--g-text-faint); font-size: 12px; }
+.op-mounted { color: var(--g-text-selected); font-size: 12px; }
 .btn.action { font-size: 11px; padding: 2px 10px; }
 .empty-cell { text-align: center; color: var(--g-text-muted); font-size: 12px; padding: 16px; }
 .dlg-mask { position: fixed; inset: 0; background: var(--g-overlay); display: flex; align-items: center; justify-content: center; z-index: 300; }
@@ -197,7 +197,7 @@ onUnmounted(() => clearInterval(timer))   // 窗口关闭时清理定时器，�
 .field input { padding: 7px 10px; border: 1px solid var(--g-border); border-radius: 6px; font-size: 13px; background: var(--g-surface-muted); }
 .field input:not(:disabled):focus { outline: none; border-color: #22b8cf; background: var(--g-surface); }
 .msg { font-size: 12px; margin-top: 6px; }
-.msg.err { color: #e03e3e; }
+.msg.err { color: var(--g-text-danger); }
 .dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--g-border); }
 .btn.primary { background: #22b8cf; color: #fff; }
 .btn.primary:hover { background: #1ba5ba; }

@@ -253,6 +253,12 @@ CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o graw-go .
 - 新增界面文案应走 i18n key，**不要硬编码中文到模板**；语言清单、locale 兜底与古语言「括号注释」样式统一在 `src/locales/index.js` 维护（`LANGUAGES` / `normalizeLocale` / `applyBracketStyle`）。
 - 改完注意跑 `frontend/scripts/check-i18n-keys.mjs` 与 `check-imports.mjs`（漏 key 或漏 import 会导致界面白屏/显示 key）。
 
+### 6.5 字体颜色设计思想（硬约束）
+- 全站字体颜色只允许三类固定颜色：**中性（浅色黑 / 暗色白）+ 选中蓝 + 危险红 / 成功绿**。警告不再用琥珀色，统一归入红色；紫 / 粉 / 青等装饰色统一归入选中蓝或中性色。
+- 按钮文字、徽标 / 胶囊、状态小圆点、图标文字同样遵守；彩色填充按钮上只允许白色文字。具体 token 见 `frontend/src/assets/theme.css`（`--g-text*`、`--g-text-selected`、`--g-text-danger`、`--g-text-success`）。
+- 固定深色面板（终端 / 日志 / 代码块）用固定白色文字，不要用 `var(--g-text)`；图表 Canvas 按 `settings.theme` 取纯黑 / 纯白。
+- 完整规则见 [docs/design-philosophy.md](docs/design-philosophy.md)，新增样式禁止再写死其他彩色字体值。
+
 ---
 
 ## 7. 关键约定与陷阱（务必注意）

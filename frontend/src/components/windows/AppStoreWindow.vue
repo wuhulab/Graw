@@ -185,7 +185,7 @@
             <input type="checkbox" :disabled="!discScrolled" v-model="discAgreed" />
             <span>
               {{ $t('appstore.disclaimerAgree') }}
-              <em v-if="!discScrolled" style="color:#dc2626;">{{ $t('appstore.disclaimerScrollHint') }}</em>
+              <em v-if="!discScrolled" style="color:var(--g-text-danger);">{{ $t('appstore.disclaimerScrollHint') }}</em>
             </span>
           </label>
           <div class="disc-actions">
@@ -448,8 +448,8 @@ onMounted(async () => {
 .title { font-weight: 700; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; }
 .updated { color: var(--g-text-muted); font-size: 11.5px; }
 .badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; }
-.badge.ok { background: #ecfdf5; color: #047857; }
-.badge.warn { background: #fffbeb; color: #b45309; }
+.badge.ok { background: #ecfdf5; color: var(--g-text-success); }
+.badge.warn { background: #fee2e2; color: var(--g-text-danger); }
 
 /* 商店 / 已安装 页签 */
 .mode-tabs { display: inline-flex; border: 1px solid var(--g-border); border-radius: 8px; overflow: hidden; }
@@ -483,7 +483,7 @@ onMounted(async () => {
 .search-inp::placeholder { color: var(--g-text-muted); }
 .search-inp:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.15); }
 
-.error-banner { margin: 8px 12px 0; padding: 6px 10px; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 6px; font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.error-banner { margin: 8px 12px 0; padding: 6px 10px; background: #fef2f2; color: var(--g-text-danger); border: 1px solid #fecaca; border-radius: 6px; font-size: 12px; display: flex; align-items: center; gap: 6px; }
 .error-banner .hint { color: var(--g-text-muted); }
 
 .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--g-text-muted); font-size: 13px; }
@@ -503,27 +503,27 @@ onMounted(async () => {
 .app-name { font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 4px; min-width: 0; }
 .app-name .name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-tag { flex-shrink: 0; font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 999px; }
-.app-tag.recommend { background: #fff7e6; color: #d46b08; border: 1px solid #ffd591; }
-.app-tag.blue { background: #e6f4ff; color: #0958d9; border: 1px solid #91caff; }
+.app-tag.recommend { background: #e6f4ff; color: var(--g-text-selected); border: 1px solid rgba(10, 132, 255, 0.35); }
+.app-tag.blue { background: #e6f4ff; color: var(--g-text-selected); border: 1px solid #91caff; }
 .app-id { font-size: 11px; color: var(--g-text-muted); }
 .card-actions { display: flex; align-items: center; gap: 2px; }
 .icon-link { color: var(--g-text-muted); padding: 4px; border-radius: 6px; display: inline-flex; }
-.icon-link:hover { background: var(--g-surface-soft); color: #2563eb; }
+.icon-link:hover { background: var(--g-surface-soft); color: var(--g-text-selected); }
 .readme-btn { display: inline-flex; align-items: center; color: var(--g-text-muted); background: transparent; border: none; padding: 4px; border-radius: 6px; cursor: pointer; }
-.readme-btn:hover { background: var(--g-surface-soft); color: #2563eb; }
+.readme-btn:hover { background: var(--g-surface-soft); color: var(--g-text-selected); }
 
 .app-desc { font-size: 12px; color: var(--g-text); line-height: 1.6; margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; min-height: 58px; }
 
 .card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .tag { font-size: 10.5px; background: var(--g-surface-soft); color: var(--g-text); padding: 1px 6px; border-radius: 999px; display: inline-flex; align-items: center; gap: 3px; }
-.tag.arch { background: #eef2ff; color: #4338ca; }
-.tag.port { background: #ecfdf5; color: #047857; }
+.tag.arch { background: #e6f4ff; color: var(--g-text-selected); }
+.tag.port { background: #ecfdf5; color: var(--g-text-success); }
 .btn.install { flex-shrink: 0; }
 
 /* 插件专区 */
 .plugin-zone-hint { margin: 8px 12px 0; padding: 6px 10px; border-radius: 6px; background: var(--g-surface-muted); color: var(--g-text-muted); font-size: 11.5px; display: flex; align-items: center; gap: 6px; }
-.plugin-card .app-tag.plugin-kind { background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; }
+.plugin-card .app-tag.plugin-kind { background: #e6f4ff; color: var(--g-text-selected); border: 1px solid #c7d2fe; }
 .plugin-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
 /* 免责声明弹窗 */

@@ -518,7 +518,7 @@ onBeforeUnmount(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #e01b24;
+  background: var(--g-text-danger);
   box-shadow: 0 0 0 1px var(--g-surface);
 }
 
@@ -612,7 +612,7 @@ onBeforeUnmount(() => {
 }
 .td-kind:hover { background: var(--g-hover); }
 .td-kind.active {
-  color: var(--g-text);
+  color: var(--g-text-selected);
   background: var(--g-selected);
   border-color: var(--g-border);
 }
@@ -679,24 +679,28 @@ onBeforeUnmount(() => {
 .td-tab.active {
   background: var(--g-selected);
   border-color: var(--g-border);
-  color: var(--g-text);
+  color: var(--g-text-selected);
+  font-weight: 600;
 }
-/* 标签图标：终端图标兼作连接状态指示（绿=已连接 / 黄=连接中），文件夹图标标记文件管理 */
+/* 激活标签的图标与关闭按钮统一用选中蓝，覆盖连接状态色；未激活标签仍保留状态色 */
+.td-tab.active .td-tab-icon { color: var(--g-text-selected); }
+.td-tab.active .td-tab-close { color: inherit; }
+/* 标签图标：终端图标兼作连接状态指示（绿=已连接 / 红=连接中），文件夹图标标记文件管理 */
 .td-tab-icon {
   flex: none;
   color: var(--g-text-faint);
 }
-.td-tab-icon.ok { color: #3fb950; }
-.td-tab-icon.warn { color: #d9a51f; }
+.td-tab-icon.ok { color: var(--g-text-success); }
+.td-tab-icon.warn { color: var(--g-text-danger); }
 .td-tab-icon.files { color: var(--g-primary); }
-.td-tab-icon.task { color: #a78bfa; }
+.td-tab-icon.task { color: var(--g-text-selected); }
 /* 任务执行日志标签红点小标 */
 .td-reddot {
   flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #e01b24;
+  background: var(--g-text-danger);
 }
 .td-tab-name {
   max-width: 150px;
@@ -716,7 +720,7 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   cursor: pointer;
 }
-.td-tab-close:hover { background: rgba(224, 27, 36, 0.16); color: #e01b24; }
+.td-tab-close:hover { background: rgba(224, 27, 36, 0.16); color: var(--g-text-danger); }
 
 /* ---- 内容区 / 空状态 ---- */
 .td-body { flex: 1; min-height: 0; overflow: hidden; background: #1e1e1e; }

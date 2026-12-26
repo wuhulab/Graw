@@ -172,7 +172,7 @@ function onResizeEnd() {
   line-height: 1.4;
   border-radius: 999px;
   background: rgba(10, 132, 255, 0.14);
-  color: #0a84ff;
+  color: var(--g-text-selected);
   border: 1px solid rgba(10, 132, 255, 0.3);
   vertical-align: middle;
 }

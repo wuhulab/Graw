@@ -229,19 +229,19 @@ tbody td { padding: 9px 12px; border-bottom: 1px solid #f3f4f8; vertical-align: 
 tbody tr:last-child td { border-bottom: none; }
 .sub { font-size: 11px; color: var(--g-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; margin-top: 2px; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
-.site-tag { display: inline-block; background: #eef2ff; color: #4338ca; border-radius: 6px; padding: 1px 8px; font-size: 12px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site-tag { display: inline-block; background: #e6f4ff; color: var(--g-text-selected); border-radius: 6px; padding: 1px 8px; font-size: 12px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .branch-tag { display: inline-block; background: var(--g-surface-soft); color: var(--g-text-secondary); border-radius: 6px; padding: 1px 8px; font-size: 11px; margin-right: 4px; }
-.auth-tag { display: inline-block; background: #fef3c7; color: #92400e; border-radius: 6px; padding: 1px 6px; font-size: 10px; }
+.auth-tag { display: inline-block; background: #e6f4ff; color: var(--g-text-selected); border-radius: 6px; padding: 1px 6px; font-size: 10px; }
 .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; }
-.badge.ok { background: #d1fae5; color: #065f46; }
-.badge.warn { background: #fef3c7; color: #92400e; }
-.badge.danger { background: #fee2e2; color: #b91c1c; }
+.badge.ok { background: #d1fae5; color: var(--g-text-success); }
+.badge.warn { background: #fee2e2; color: var(--g-text-danger); }
+.badge.danger { background: #fee2e2; color: var(--g-text-danger); }
 .badge.off { background: var(--g-surface-soft); color: var(--g-text-muted); }
-.ok-text { color: #065f46; }
-.err-text { color: #b91c1c; }
+.ok-text { color: var(--g-text-success); }
+.err-text { color: var(--g-text-danger); }
 .actions { white-space: nowrap; }
 .iconbtn { border: none; background: none; cursor: pointer; color: var(--g-text-muted); padding: 4px; border-radius: 6px; }
 .iconbtn:hover { background: var(--g-surface-soft); color: var(--g-text); }
-.iconbtn.danger:hover { background: #fee2e2; color: #b91c1c; }
+.iconbtn.danger:hover { background: #fee2e2; color: var(--g-text-danger); }
 .empty { text-align: center; color: var(--g-text-faint); padding: 30px; font-size: 12px; }
 </style>

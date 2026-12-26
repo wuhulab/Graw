@@ -346,7 +346,7 @@ onMounted(() => {
 
 .toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--g-border); flex-shrink: 0; }
 .title { font-weight: 700; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; }
-.badge { font-size: 11px; background: #eef2ff; color: #4338ca; padding: 1px 8px; border-radius: 999px; }
+.badge { font-size: 11px; background: #e6f4ff; color: var(--g-text-selected); padding: 1px 8px; border-radius: 999px; }
 
 .body { flex: 1; overflow-y: auto; padding: 14px 16px; }
 
@@ -357,8 +357,8 @@ onMounted(() => {
   gap: 6px;
   margin-bottom: 12px;
   padding: 8px 10px;
-  background: #fffbeb;
-  color: #92400e;
+  background: #fee2e2;
+  color: var(--g-text-danger);
   border: 1px solid #fde68a;
   border-radius: 6px;
   font-size: 12.5px;
@@ -368,7 +368,7 @@ onMounted(() => {
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
 .field { display: flex; flex-direction: column; gap: 3px; }
 .field-label { font-size: 12px; color: var(--g-text); }
-.field-label .req { color: #dc2626; }
+.field-label .req { color: var(--g-text-danger); }
 .inp { padding: 6px 8px; border: 1px solid var(--g-border-strong); border-radius: 6px; font-size: 12.5px; outline: none; background: var(--g-surface); }
 .inp:focus { border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99,102,241,.15); }
 .inp.err { border-color: #dc2626; }
@@ -393,9 +393,9 @@ onMounted(() => {
 
 .options { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 14px; }
 .check-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--g-text); cursor: pointer; }
-.edited-hint { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: #047857; }
+.edited-hint { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--g-text-success); }
 
-.error-banner { margin-top: 10px; padding: 6px 10px; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 6px; font-size: 12px; }
+.error-banner { margin-top: 10px; padding: 6px 10px; background: #fef2f2; color: var(--g-text-danger); border: 1px solid #fecaca; border-radius: 6px; font-size: 12px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
 /* 版本安全警告居中弹窗 */
@@ -426,7 +426,7 @@ onMounted(() => {
   gap: 8px;
   font-weight: 700;
   font-size: 14px;
-  color: #92400e;
+  color: var(--g-text-danger);
 }
 .modal-msg {
   font-size: 13px;

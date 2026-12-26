@@ -233,8 +233,8 @@ onMounted(refresh)   // 打开即加载日志源列表
 .log-name { font-weight: 600; font-size: 13px; }
 .log-path { font-size: 11px; color: var(--g-text-muted); word-break: break-all; }
 .exist { font-size: 11px; padding: 1px 6px; border-radius: 999px; }
-.exist.ok { background: #d1fae5; color: #065f46; }
-.exist.warn { background: #fee2e2; color: #991b1b; }
+.exist.ok { background: #d1fae5; color: var(--g-text-success); }
+.exist.warn { background: #fee2e2; color: var(--g-text-danger); }
 .viewer { flex: 1; border: 1px solid var(--g-border); border-radius: 8px; display: flex; flex-direction: column; background: var(--g-surface); overflow: hidden; }
 .viewer-toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--g-border); }
 .meta { font-size: 12px; color: var(--g-text-muted); margin-right: auto; }

@@ -344,6 +344,6 @@ onMounted(load)   // 进入窗口即加载任务列表
 .iconbtn { padding: 4px; border: 1px solid var(--g-border); background: var(--g-surface); border-radius: 6px; cursor: pointer; }
 .iconbtn:hover { background: var(--g-surface-muted); }
 .iconbtn.danger:hover { background: rgba(226, 50, 79, 0.16); border-color: var(--ui-danger-fg, #fca5a5); }
-.report-code { margin: 0; padding: 10px; max-height: 52vh; overflow: auto; background: var(--g-code-bg, #1f2329); color: var(--g-text); border: 1px solid var(--g-border); border-radius: 8px; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+.report-code { margin: 0; padding: 10px; max-height: 52vh; overflow: auto; background: var(--g-code-bg, #1f2329); color: #ffffff; border: 1px solid var(--g-border); border-radius: 8px; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
 .script-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--g-border-soft); }
 </style>

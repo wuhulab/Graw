@@ -138,7 +138,7 @@ onMounted(async () => {
 .auditlog-window { padding: 0; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; } /* 内嵌聚合窗口：外边距由父容器提供 */
 .toolbar { display: flex; align-items: center; gap: 12px; margin: 0 -10px 10px 0; flex-wrap: wrap; justify-content: space-between; }
 .global-status { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #dbeafe; color: #1e40af; }
+.status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e6f4ff; color: var(--g-text-selected); }
 .field { display: flex; align-items: center; gap: 6px; }
 .field .label { font-size: 12px; color: var(--g-text-muted); }
 .input { padding: 5px 8px; border: 1px solid var(--g-border-strong); border-radius: 6px; font-size: 12.5px; background: var(--g-surface); }

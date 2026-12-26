@@ -120,7 +120,7 @@ async function submit() {
 }
 
 .error {
-  color: #c0392b;
+  color: var(--g-text-danger);
   font-size: 12px;
   background: rgba(255, 59, 48, 0.08);
   border: 1px solid rgba(255, 59, 48, 0.2);
@@ -130,7 +130,7 @@ async function submit() {
 }
 
 .ok {
-  color: #2d6a4f;
+  color: var(--g-text-success);
   font-size: 12px;
   background: rgba(103, 194, 58, 0.12);
   border: 1px solid rgba(103, 194, 58, 0.32);

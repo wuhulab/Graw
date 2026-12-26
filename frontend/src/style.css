@@ -10,14 +10,14 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  --text-primary: #1d1d1f;
-  --text-secondary: #6e6e73;
-  --text-tertiary: #8e8e93;
+  --text-primary: var(--g-text, #000000);
+  --text-secondary: var(--g-text-secondary, rgba(0, 0, 0, 0.72));
+  --text-tertiary: var(--g-text-faint, rgba(0, 0, 0, 0.42));
   --text-on-accent: #ffffff;
 
-  --accent: #0a84ff;
+  --accent: var(--g-text-selected, #0a84ff);
   --accent-hover: #006edc;
-  --danger: #ff3b30;
+  --danger: var(--g-text-danger, #cf222e);
 
   --surface: #ffffff;
   --surface-elevated: rgba(255, 255, 255, 0.72);

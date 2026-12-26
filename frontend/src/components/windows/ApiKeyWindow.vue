@@ -155,7 +155,7 @@ onMounted(load)
 .key-window { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
 .toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--g-border); flex-wrap: wrap; }
 .hint { font-size: 11.5px; color: var(--g-text-muted); }
-.err { color: #b91c1c; font-size: 12px; }
+.err { color: var(--g-text-danger); font-size: 12px; }
 .tbl { flex: 1; width: 100%; border-collapse: collapse; font-size: 12px; }
 .tbl th, .tbl td { border-bottom: 1px solid var(--g-border); padding: 7px 8px; text-align: left; }
 .tbl th { color: var(--g-text-muted); font-weight: 600; }
@@ -170,6 +170,6 @@ onMounted(load)
 .inp, .area { padding: 6px 8px; border: 1px solid var(--g-border); border-radius: 8px; background: var(--g-surface); color: var(--g-text); font-size: 12px; }
 .scopes { display: flex; flex-wrap: wrap; gap: 8px; max-height: 160px; overflow: auto; padding: 4px; border: 1px solid var(--g-border); border-radius: 8px; }
 .check { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; }
-.warn { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; border-radius: 8px; padding: 7px 9px; font-size: 12px; }
+.warn { background: #fee2e2; color: var(--g-text-danger); border: 1px solid #fde68a; border-radius: 8px; padding: 7px 9px; font-size: 12px; }
 .plain { background: var(--g-surface-soft); border-radius: 8px; padding: 10px; font-size: 12.5px; word-break: break-all; }
 </style>

@@ -69,7 +69,7 @@ async function create() {
 <style scoped>
 .create-db-window { padding: 14px; }
 .error-box {
-  color: #b91c1c;
+  color: var(--g-text-danger);
   font-size: 12.5px;
   background: #fef2f2;
   border: 1px solid #fecaca;

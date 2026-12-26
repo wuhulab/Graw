@@ -109,10 +109,10 @@ onMounted(load)
 .f2b-panel { padding: 10px; height: 100%; overflow: auto; box-sizing: border-box; }
 .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 .state { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; }
-.state.ok { background: #ecfdf5; color: #047857; }
-.state.off { background: #fef2f2; color: #b91c1c; }
-.err { color: #b91c1c; font-size: 12px; }
-.msg { color: #047857; font-size: 12px; }
+.state.ok { background: #ecfdf5; color: var(--g-text-success); }
+.state.off { background: #fef2f2; color: var(--g-text-danger); }
+.err { color: var(--g-text-danger); font-size: 12px; }
+.msg { color: var(--g-text-success); font-size: 12px; }
 .empty { color: var(--g-text-muted); font-size: 13px; padding: 30px; text-align: center; }
 .ban-box { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .inp { padding: 6px 8px; border: 1px solid var(--g-border); border-radius: 8px; background: var(--g-surface); color: var(--g-text); font-size: 12px; width: 180px; }
@@ -121,6 +121,6 @@ onMounted(load)
 .muted { color: var(--g-text-muted); font-size: 11.5px; }
 .ips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ip-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--g-surface-soft); border-radius: 999px; padding: 2px 8px; font-size: 11.5px; font-family: ui-monospace, monospace; }
-.unban { border: none; background: transparent; color: #b91c1c; cursor: pointer; font-size: 13px; line-height: 1; padding: 0; }
+.unban { border: none; background: transparent; color: var(--g-text-danger); cursor: pointer; font-size: 13px; line-height: 1; padding: 0; }
 .raw { margin: 0; font-size: 11px; color: var(--g-text-muted); white-space: pre-wrap; max-height: 120px; overflow: auto; }
 </style>

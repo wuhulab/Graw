@@ -76,5 +76,5 @@ watch(() => [props.show, props.container?.id], async ([show]) => {
 .tbl th, .tbl td { border-bottom: 1px solid var(--g-border); padding: 5px 6px; text-align: left; }
 .tbl th { color: var(--g-text-muted); font-weight: 600; }
 .muted { color: var(--g-text-muted); }
-.err { color: #b91c1c; font-size: 12px; }
+.err { color: var(--g-text-danger); font-size: 12px; }
 </style>

@@ -329,8 +329,8 @@ onMounted(() => {
 .info-name { font-weight: 600; font-size: 14px; }
 .info-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .state-badge { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; }
-.state-badge.running { background: #d1fae5; color: #065f46; }
-.state-badge.stopped { background: #fee2e2; color: #b91c1c; }
+.state-badge.running { background: #d1fae5; color: var(--g-text-success); }
+.state-badge.stopped { background: #fee2e2; color: var(--g-text-danger); }
 .state-badge.other { background: var(--g-surface-soft); color: var(--g-text-muted); }
 .img { font-size: 11.5px; color: var(--g-text-muted); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Menlo, Consolas, monospace; }
 
@@ -349,8 +349,8 @@ onMounted(() => {
 
 .actions-row { display: flex; align-items: center; gap: 10px; margin-top: 2px; flex-wrap: wrap; }
 .hint { color: var(--g-text-muted); font-size: 11.5px; }
-.msg { margin-top: 8px; font-size: 12px; color: #2a8f3c; }
-.msg.err { color: #b91c1c; }
+.msg { margin-top: 8px; font-size: 12px; color: var(--g-text-success); }
+.msg.err { color: var(--g-text-danger); }
 
 /* 行编辑器（环境变量 / 端口） */
 .row-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
@@ -362,7 +362,7 @@ onMounted(() => {
 .row-item input:focus, .row-proto:focus { outline: none; border-color: #0a84ff; box-shadow: 0 0 0 3px rgba(10,132,255,0.15); }
 .sep { color: var(--g-text-muted); }
 
-.rebuild-warn { margin: 0 0 10px; font-size: 12px; color: #b45309; background: #fef3c7; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 10px; }
+.rebuild-warn { margin: 0 0 10px; font-size: 12px; color: var(--g-text-danger); background: #fee2e2; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 10px; }
 
 /* 通用按钮 */
 .btn { padding: 6px 12px; border: 1px solid var(--g-border-strong); background: var(--g-surface); border-radius: 6px; cursor: pointer; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; }
@@ -373,8 +373,8 @@ onMounted(() => {
 .btn.primary:hover:not(:disabled) { background: var(--g-strong); }
 .btn.danger { background: #dc2626; color: #fff; border-color: #dc2626; }
 .btn.danger:hover:not(:disabled) { background: #b91c1c; }
-.danger-text { color: #b91c1c; }
+.danger-text { color: var(--g-text-danger); }
 
 .empty { text-align: center; color: var(--g-text-muted); padding: 16px; font-size: 12.5px; }
-.empty.err { color: #b91c1c; }
+.empty.err { color: var(--g-text-danger); }
 </style>

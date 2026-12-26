@@ -302,9 +302,9 @@ onMounted(loadTemplates)
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
 .field { display: flex; flex-direction: column; gap: 3px; }
 .field.span-2 { grid-column: span 2; }
-.warn-banner { grid-column: span 2; display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: #fffbeb; color: #92400e; border: 1px solid #fde68a; border-radius: 6px; font-size: 12px; }
+.warn-banner { grid-column: span 2; display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: #fee2e2; color: var(--g-text-danger); border: 1px solid #fde68a; border-radius: 6px; font-size: 12px; }
 .field-label { font-size: 12px; color: var(--g-text); }
-.field-label .req { color: #dc2626; }
+.field-label .req { color: var(--g-text-danger); }
 .inp { padding: 6px 8px; border: 1px solid var(--g-border-strong); border-radius: 6px; font-size: 12.5px; outline: none; background: var(--g-surface); font-family: inherit; }
 .inp.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
 .inp:focus { border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99,102,241,.15); }
@@ -327,14 +327,14 @@ select.inp { cursor: pointer; }
 .kv-row .colon, .kv-row .eq { color: var(--g-text-muted); font-size: 12px; }
 .kv-row .proto { width: 74px; }
 
-.error-banner { margin-top: 12px; padding: 6px 10px; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 6px; font-size: 12px; }
+.error-banner { margin-top: 12px; padding: 6px 10px; background: #fef2f2; color: var(--g-text-danger); border: 1px solid #fecaca; border-radius: 6px; font-size: 12px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .btn { padding: 6px 12px; border: 1px solid var(--g-border-strong); background: var(--g-surface); border-radius: 6px; cursor: pointer; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
 .btn.primary { background: var(--g-strong); color: #fff; border-color: #111827; }
 .btn.primary:disabled { opacity: .6; cursor: not-allowed; }
 .btn.sm { padding: 3px 8px; font-size: 11px; }
 .iconbtn { padding: 4px; border: 1px solid var(--g-border); background: var(--g-surface); border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; color: var(--g-text-muted); }
-.iconbtn.danger:hover { background: #fee2e2; border-color: #fca5a5; color: #b91c1c; }
+.iconbtn.danger:hover { background: #fee2e2; border-color: #fca5a5; color: var(--g-text-danger); }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 </style>
