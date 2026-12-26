@@ -225,7 +225,7 @@ func (a *App) route(method, pattern string, lv routeLevel, fn handlerFn) {
 			// 注入已鉴权用户，供 CurrentUser 与审计日志使用。
 			r = r.WithContext(context.WithValue(r.Context(), ctxKeyUser{}, u))
 		}
-		// 插件化模块门控：frp / vpn / netmap / ai 已从内核拆分为应用商店「插件专区」插件，
+		// 插件化模块门控：frp / vpn / netmap / ai / foxcode 已从内核拆分为应用商店「插件专区」插件，
 		// 未安装或未启用对应插件时路由不可用（鉴权在前，避免向未登录者暴露功能状态）。
 		if len(lv.perm) > 0 {
 			if module, blocked := pluginBlockedModule(lv.perm); blocked {

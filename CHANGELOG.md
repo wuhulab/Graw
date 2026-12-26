@@ -8,6 +8,7 @@
 ## [Unreleased]
 
 ### Added
+- **Foxcode 拆分为插件**：`Graw-app-store/plugins/foxcode/` 新增 `kind: panel` 面板插件清单（`module: foxcode`，含图标与英文翻译），`pluginPanelModules` 白名单与 `index.json` 同步加入 `foxcode`；前端桌面 / 侧边栏 / 全局搜索的 Foxcode 入口按插件启用状态门控，安装后点击仍打开终端并自动输入 `foxcode` 命令启动
 - **frp / VPN / 内网映射 / AI 助手拆分为插件 + 应用商店「插件专区」**：
   - `Graw-app-store/plugins/` 新增 `frp`、`vpn`、`netmap`、`ai-assistant` 四个 `kind: panel` 面板插件清单（`plugin.yml` + 图标 + 英文翻译），`generate_index.py` 同步扫描 `plugins/` 并在 `index.json` 输出 `plugins` 与 `store.plugin_count`
   - 面板后端扩展 GPOP：清单支持 `kind: panel` / `module`，面板插件不启动容器、安装只登记 `data/plugins.json`；新增 `GET /api/plugins/enabled`（登录可读，前端门控入口）与 `GET /api/plugins/catalog`（插件专区目录，合并安装状态）；`/api/appstore/index` 返回 `plugins`，`/api/appstore/icons/{id}` 兼容插件图标，`appStoreDir()` 向上查找 `Graw-app-store/`
@@ -44,6 +45,7 @@
 - **Release 变更摘要 CLI（graw-relnote）**：`backend-go/cmd/relnote` 根据两个 tag 之间的提交自动生成版本变更摘要，按提交前缀（feat / add / fix / 修复 等）归类并逐条列出每次提交，统计作者与 `Co-authored-by` 共同作者，附 GitHub compare 与单条提交链接；`--create` 直接创建 GitHub Release（同名已存在时改为更新，可安全重跑），新增 `.github/workflows/release.yml` 在每次推送 `v*` tag 后自动执行；本地预览 `cd backend-go && go run ./cmd/relnote --tag v1.9.2`
 
 ### Changed
+- **运维助手默认 API / 无限调用 / 审批模式**：默认模型接口改为 `https://fai.shunx.top/v1`；最大工具调用次数 `max_steps` 支持 `-1` 表示无限调用且默认 `-1`（正整数上限 100）；新增执行模式 `exec_mode`（`sole` 自动执行 / `approve` 执行前确认，默认 `approve`），审批模式下 `/api/opsassistant/chat` 返回待审批命令 `pending`，前端展示「批准执行 / 拒绝」按钮并通过新增的 `POST /api/opsassistant/approve` 续跑（审批单进程内保存 15 分钟、仅发起人可用、一次取用即失效并写审计）
 - **默认后端切换为 Go**：根 `Dockerfile`（docker-publish 多架构构建与 docker-compose 共用）改为「前端 Node 构建 → Go 交叉编译 → Alpine 运行时」；CI 新增 Go 编译/vet/测试 job，CodeQL 增加 Go 扫描；`start.sh` / `start.bat` 开发启动与 `graw.sh` / `graw.bat` 守护进程部署均改用 `backend-go`。Python/FastAPI 保留在 `backend/` 作为旧版实现与回归测试。
 
 ### Fixed

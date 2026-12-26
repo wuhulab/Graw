@@ -122,7 +122,7 @@ Graw/
 | `/api/frp` `/api/netstorage` `/api/update` `/api/notify` `/api/uptime` `/api/certcheck` | 内网穿透/网络储存/更新/通知/可用性/证书 | ADMIN（`frp` 已插件化，需安装插件专区 `frp` 插件后可用） |
 | `/api/vpn` | VPN 转发策略（Clash 订阅 / mihomo/clash 核心托管 / 低占用看门狗） | PERM("vpn")（订阅端点 `/api/vpn/sub` 以令牌自鉴权，不挂登录依赖；需安装 `vpn` 插件） |
 | `/api/ai` | AI 助手（模型账号 / GPU / MCP） | PERM("ai")（需安装 `ai-assistant` 插件） |
-| `/api/opsassistant` | 简单运维助手（仅 `run_terminal` 终端工具） | PERM("terminal") |
+| `/api/opsassistant` | 简单运维助手（仅 `run_terminal` 终端工具；`config` / `chat` / `approve`） | PERM("terminal") |
 | `/api/batch` `/api/gitdeploy` `/api/portforward` | 批量操作中心 / 站点 Git 自动部署 / SSH 端口转发（**三者永不经 Agent 代理**） | ADMIN（gitdeploy webhook 端点内验签） |
 | `/api/report` `/api/rollback` `/api/imgsafety` `/api/slowquery` | 巡检报告 / 配置快照回滚 / 镜像漏洞扫描 / 慢查询分析 | ADMIN |
 | `/api/svcmonitor` `/api/healthcheck` | 服务与端口监控 / 一键体检 | ADMIN |
@@ -197,7 +197,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o graw-go .
 - `require_admin` 已级联 `require_non_default_password` + `get_current_user`，无需重复声明；`require_perm` 同样级联（非管理员一律 403）。
 - **模块权限三处保持一致**：`auth.MODULES`（key 唯一来源）→ `main.py` 路由的 `PERM("模块")` → 前端 `App.vue` 快捷方式的 `perm` 字段（前端只是体验层门控，边界永远在后端）。**前端约定：不按模块隐藏入口**——受限管理员可见全部入口，点开无权限模块仅提示「该用户无此权限」且不打开窗口（`fullAdminOnly` 的面板自身功能除外）。WS 端点用 `require_perm_ws("模块")`；Agent 代理的等价判定由 `main._proxy_perm_map()` 从路由依赖自动汇总，**新路由只要挂对 `PERM(...)` 就自动生效**，无需另行登记。注意：FastAPI ≥ 0.141 起 `include_router` 只登记 `_IncludedRouter` 包装，直接遍历 `app.routes` 拿不到前缀与依赖（映射会静默变空），因此汇总统一走 `main._iter_effective_api_routes()`（内部用官方 `iter_route_contexts()` 展开，旧版本自动回退直读）。
 - **必须保留一个完整权限的超级管理员**：用户管理接口（改角色 / 收窄 `perms` / 删除账号）通过 `routers/auth._super_admin_count()` 校验，禁止把「最后一个 `role=admin` 且 `perms` 为空」的账号改没（受限管理员不计入兜底）。新增涉及管理员角色 / 权限的写操作时请沿用该约束。
-- **面板插件化模块门控**：`frp` / `vpn` / `netmap` / `ai` 四个模块已拆为 `Graw-app-store/plugins/` 的 `kind: panel` 插件。Go `route()` 在鉴权后调用 `pluginBlockedModule()`，未安装/未启用时返回 404；前端 `store/plugins.js` 通过 `/api/plugins/enabled` 门控入口。新增同类模块时同步维护 `pluginPanelModules` 与插件清单。`/api/opsassistant`（简单运维助手）只暴露终端工具 `run_terminal`，同样挂 `PERM("terminal")`。
+- **面板插件化模块门控**：`frp` / `vpn` / `netmap` / `ai` / `foxcode` 已拆为 `Graw-app-store/plugins/` 的 `kind: panel` 插件。Go `route()` 在鉴权后调用 `pluginBlockedModule()`，未安装/未启用时返回 404；前端 `store/plugins.js` 通过 `/api/plugins/enabled` 门控入口。新增同类模块时同步维护 `pluginPanelModules` 与插件清单。`/api/opsassistant`（简单运维助手）只暴露终端工具 `run_terminal`，同样挂 `PERM("terminal")`；默认接口地址 `https://fai.shunx.top/v1`、最大工具调用次数默认 `-1`（无限）、执行模式默认 `approve`（审批，`sole` 为自动执行），审批续跑走 `POST /api/opsassistant/approve`。
 - **local-only 标记**：新增面板自身管理类接口时，同步在 `remote_cap.LOCAL_PREFIX` 登记，否则它在裸 SSH 远端节点上会被放行到没有意义的本机数据上。
 
 ### 5.2 数据持久化

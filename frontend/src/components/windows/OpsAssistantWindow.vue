@@ -6,11 +6,13 @@
     执行 shell 命令（由后端 /api/opsassistant/chat 完成工具循环），不提供文件、Docker、
     数据库等其它工具。每条命令与输出都会在对话中以「终端执行」卡片展示，便于审计与复核。
   后端模块：
-    /api/opsassistant/config（模型地址 / API Key / 模型名 / 超时与最大步数）
+    /api/opsassistant/config（模型地址 / API Key / 模型名 / 超时 / 最大步数 / 执行模式）
     /api/opsassistant/chat（仅暴露 run_terminal 工具）
+    /api/opsassistant/approve（审批模式下批准/拒绝待执行的命令并继续对话）
   关键状态：
-    - cfg/cfgForm    模型配置（api_key 只回 api_key_set，留空表示保持原值）
-    - messages       对话消息（assistant 消息可附带 steps 终端执行轨迹）
+    - cfg/cfgForm    模型配置（api_key 只回 api_key_set，留空表示保持原值；
+                      max_steps=-1 表示无限调用；exec_mode=sole 自动执行 / approve 审批）
+    - messages       对话消息（assistant 消息可附带 steps 终端执行轨迹与 pending 待审批命令）
     - sending/err    发送中与错误提示
   打开方式：
     桌面 / 面板侧边栏「运维助手」入口（perm=terminal）。
@@ -36,7 +38,7 @@
       <div class="ops-config-grid">
         <label class="field">
           <span>{{ $t('opsassistant.baseUrl') }}</span>
-          <input v-model.trim="cfgForm.base_url" class="inp mono" placeholder="https://api.openai.com/v1" />
+          <input v-model.trim="cfgForm.base_url" class="inp mono" placeholder="https://fai.shunx.top/v1" />
         </label>
         <label class="field">
           <span>{{ $t('opsassistant.model') }}</span>
@@ -53,7 +55,14 @@
         </label>
         <label class="field">
           <span>{{ $t('opsassistant.maxSteps') }}</span>
-          <input v-model.number="cfgForm.max_steps" class="inp" type="number" min="1" max="10" />
+          <input v-model.number="cfgForm.max_steps" class="inp" type="number" min="-1" max="100" />
+        </label>
+        <label class="field">
+          <span>{{ $t('opsassistant.execMode') }}</span>
+          <select v-model="cfgForm.exec_mode" class="inp">
+            <option value="approve">{{ $t('opsassistant.modeApprove') }}</option>
+            <option value="sole">{{ $t('opsassistant.modeSole') }}</option>
+          </select>
         </label>
       </div>
       <div class="ops-config-foot">
@@ -78,11 +87,12 @@
         <div class="ops-role">{{ m.role === 'user' ? $t('opsassistant.you') : $t('opsassistant.assistant') }}</div>
         <div v-if="m.content" class="ops-content">{{ m.content }}</div>
         <!-- 终端执行轨迹：模型调用 run_terminal 的命令与输出 -->
-        <div v-for="(s, si) in (m.steps || [])" :key="si" class="ops-step" :class="{ blocked: s.blocked }">
+        <div v-for="(s, si) in (m.steps || [])" :key="si" class="ops-step" :class="{ blocked: s.blocked || s.rejected }">
           <div class="ops-step-head" @click="toggleStep(idx + '-' + si)">
             <Terminal :size="13" />
             <span class="ops-cmd mono">{{ s.command || s.tool }}</span>
             <span v-if="s.blocked" class="ops-code blocked">{{ $t('opsassistant.blocked') }}</span>
+            <span v-else-if="s.rejected" class="ops-code blocked">{{ $t('opsassistant.rejected') }}</span>
             <span v-else-if="s.exit_code !== undefined" class="ops-code" :class="s.exit_code === 0 ? 'ok' : 'err'">exit {{ s.exit_code }}</span>
             <span v-if="s.duration_ms !== undefined" class="ops-dur">{{ s.duration_ms }}ms</span>
             <component :is="isStepOpen(idx + '-' + si) ? ChevronDown : ChevronRight" :size="13" style="margin-left:auto;" />
@@ -98,6 +108,24 @@
             </template>
           </div>
         </div>
+        <!-- 审批模式：模型请求执行命令，等待用户批准或拒绝 -->
+        <div v-if="m.pending" class="ops-approval">
+          <div class="ops-approval-title">
+            <ShieldAlert :size="13" /> {{ $t('opsassistant.approvalTitle') }}
+          </div>
+          <div v-for="(c, ci) in m.pending.calls" :key="ci" class="ops-approval-cmd">
+            <Terminal :size="12" />
+            <span class="mono">{{ c.command || c.tool }}</span>
+          </div>
+          <div class="ops-approval-actions">
+            <button class="btn primary" :disabled="m.approvalBusy" @click="decide(m, true)">
+              {{ m.approvalBusy ? $t('opsassistant.approving') : $t('opsassistant.approve') }}
+            </button>
+            <button class="btn" :disabled="m.approvalBusy" @click="decide(m, false)">
+              {{ $t('opsassistant.reject') }}
+            </button>
+          </div>
+        </div>
         <div v-if="m.truncated" class="ops-muted">{{ $t('opsassistant.truncated') }}</div>
       </div>
       <div v-if="sending" class="ops-msg assistant">
@@ -107,6 +135,7 @@
     </div>
 
     <div v-if="err" class="ops-err">{{ err }}</div>
+    <div v-if="hasPending" class="ops-pending-hint">{{ $t('opsassistant.approvalHint') }}</div>
 
     <!-- 输入区 -->
     <div class="ops-input-row">
@@ -114,11 +143,11 @@
         v-model="input"
         class="ops-input"
         rows="2"
-        :disabled="sending"
+        :disabled="sending || hasPending"
         :placeholder="$t('opsassistant.inputPlaceholder')"
         @keydown.enter.exact.prevent="send"
       ></textarea>
-      <button class="btn primary" :disabled="sending || !input.trim()" @click="send">
+      <button class="btn primary" :disabled="sending || hasPending || !input.trim()" @click="send">
         <Send :size="13" /> {{ sending ? $t('opsassistant.sending') : $t('opsassistant.send') }}
       </button>
     </div>
@@ -129,21 +158,27 @@
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { opsAssistantApi } from '../../api'
-import { Wrench, Settings, Trash2, Terminal, Send, ChevronDown, ChevronRight } from 'lucide-vue-next'
+import { Wrench, Settings, Trash2, Terminal, Send, ChevronDown, ChevronRight, ShieldAlert } from 'lucide-vue-next'
 
 const { t } = useI18n()
 
+const DEFAULT_BASE_URL = 'https://fai.shunx.top/v1'
+
 const cfg = reactive({
-  base_url: '', model: '', timeout_seconds: 30, max_steps: 5,
-  api_key_set: false, configured: false,
+  base_url: DEFAULT_BASE_URL, model: '', timeout_seconds: 30, max_steps: -1,
+  exec_mode: 'approve', api_key_set: false, configured: false,
 })
-const cfgForm = reactive({ base_url: '', model: '', api_key: '', timeout_seconds: 30, max_steps: 5 })
+const cfgForm = reactive({
+  base_url: DEFAULT_BASE_URL, model: '', api_key: '', timeout_seconds: 30,
+  max_steps: -1, exec_mode: 'approve',
+})
 const showConfig = ref(false)
 const cfgSaving = ref(false)
 const cfgMsg = ref('')
 const cfgErr = ref('')
 
-const messages = ref([])   // { role: 'user'|'assistant', content, steps?: [], truncated?: bool }
+// assistant 消息：{ role, content, steps?: [], truncated?: bool, pending?: {id,calls}, approvalBusy?: bool }
+const messages = ref([])
 const input = ref('')
 const sending = ref(false)
 const err = ref('')
@@ -156,16 +191,20 @@ const quickPrompts = computed(() => [
   t('opsassistant.quickService'),
 ])
 
+// 存在待审批命令时暂停发送，必须先批准或拒绝
+const hasPending = computed(() => messages.value.some(m => m.role === 'assistant' && m.pending))
+
 function apiErr(e) {
   return e?.response?.data?.detail || e?.message || String(e)
 }
 
 function applyConfig(c) {
   Object.assign(cfg, {
-    base_url: c.base_url || '',
+    base_url: c.base_url || DEFAULT_BASE_URL,
     model: c.model || '',
     timeout_seconds: c.timeout_seconds || 30,
-    max_steps: c.max_steps || 5,
+    max_steps: c.max_steps ?? -1,
+    exec_mode: c.exec_mode || 'approve',
     api_key_set: !!c.api_key_set,
     configured: !!c.configured,
   })
@@ -175,6 +214,7 @@ function applyConfig(c) {
     api_key: '',
     timeout_seconds: cfg.timeout_seconds,
     max_steps: cfg.max_steps,
+    exec_mode: cfg.exec_mode,
   })
 }
 
@@ -198,11 +238,17 @@ async function saveConfig() {
   cfgMsg.value = ''
   cfgErr.value = ''
   try {
+    // 最大工具调用次数：-1 表示无限；0 视作恢复默认（-1），上限 100
+    const msRaw = Number(cfgForm.max_steps)
+    let maxSteps = Number.isFinite(msRaw) ? Math.trunc(msRaw) : -1
+    if (maxSteps === 0 || maxSteps < -1) maxSteps = -1
+    if (maxSteps > 100) maxSteps = 100
     const body = {
-      base_url: cfgForm.base_url,
+      base_url: cfgForm.base_url || DEFAULT_BASE_URL,
       model: cfgForm.model,
       timeout_seconds: Number(cfgForm.timeout_seconds) || 30,
-      max_steps: Number(cfgForm.max_steps) || 5,
+      max_steps: maxSteps,
+      exec_mode: cfgForm.exec_mode || 'approve',
     }
     if (cfgForm.api_key) body.api_key = cfgForm.api_key
     const r = await opsAssistantApi.saveConfig(body)
@@ -234,8 +280,20 @@ function useQuick(q) {
   send()
 }
 
+// 把后端一次响应合并进 assistant 消息：
+// chat 返回覆盖 steps；approve 续跑返回只含新增 steps（appendSteps=true）
+function applyResult(m, r, appendSteps = false) {
+  if (r && typeof r.reply === 'string' && r.reply) m.content = r.reply
+  const steps = Array.isArray(r?.steps) ? r.steps : []
+  m.steps = appendSteps ? [...(m.steps || []), ...steps] : steps
+  if (r?.truncated) m.truncated = true
+  m.pending = r?.pending
+    ? { id: r.pending.id, calls: Array.isArray(r.pending.calls) ? r.pending.calls : [] }
+    : null
+}
+
 async function send() {
-  if (sending.value) return
+  if (sending.value || hasPending.value) return
   const text = input.value.trim()
   if (!text) return
   err.value = ''
@@ -255,15 +313,37 @@ async function send() {
   await scrollToBottom()
   try {
     const r = await opsAssistantApi.chat({ message: text, history })
-    messages.value.push({
-      role: 'assistant',
-      content: r.reply || '',
-      steps: Array.isArray(r.steps) ? r.steps : [],
-      truncated: !!r.truncated,
-    })
+    const msg = {
+      role: 'assistant', content: '', steps: [], truncated: false,
+      pending: null, approvalBusy: false,
+    }
+    applyResult(msg, r, false)
+    messages.value.push(msg)
   } catch (e) {
     err.value = apiErr(e)
   } finally {
+    sending.value = false
+    await scrollToBottom()
+  }
+}
+
+// 审批模式：批准/拒绝当前待执行的命令，后端继续对话循环
+async function decide(m, approve) {
+  if (!m.pending || m.approvalBusy) return
+  const id = m.pending.id
+  m.approvalBusy = true
+  sending.value = true
+  err.value = ''
+  try {
+    const r = await opsAssistantApi.approve({ id, approve })
+    applyResult(m, r, true)
+  } catch (e) {
+    err.value = apiErr(e)
+    // 审批单已过期/不存在时清掉本地待审批块，避免卡住输入
+    const status = e?.response?.status
+    if (status === 400 || status === 404) m.pending = null
+  } finally {
+    m.approvalBusy = false
     sending.value = false
     await scrollToBottom()
   }
@@ -322,6 +402,12 @@ onMounted(loadConfig)
 .ops-pre.err { background: #2a1215; color: #fecaca; }
 .ops-step-err { font-size: 11.5px; color: #b91c1c; }
 .ops-muted { font-size: 11.5px; color: var(--g-text-muted); margin-top: 6px; }
+
+.ops-approval { margin-top: 8px; padding: 8px 10px; border: 1px solid #fde68a; border-radius: 8px; background: #fffbeb; }
+.ops-approval-title { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: #92400e; margin-bottom: 6px; }
+.ops-approval-cmd { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; background: #fff7ed; font-size: 11.5px; margin-bottom: 4px; overflow-wrap: anywhere; }
+.ops-approval-actions { display: flex; gap: 6px; margin-top: 8px; }
+.ops-pending-hint { padding: 6px 12px; font-size: 11.5px; color: #92400e; background: #fffbeb; border-top: 1px solid var(--g-border); }
 
 .ops-err { margin: 0 12px 6px; padding: 6px 10px; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 6px; font-size: 12px; }
 

@@ -24,7 +24,7 @@
         <!-- 主机切换：点击当前主机名弹出节点列表，选择即切换当前管理主机 -->
         <div v-if="hostName && isAdmin()" class="pnl-hostswitch" @click.stop>
           <button class="pnl-host" :class="{ remote: hostRemote }" :title="hostName" @click="onHostToggle">
-            <span class="pnl-host-dot"></span>{{ hostName }}
+            {{ hostName }}
             <ChevronDown :size="12" class="pnl-host-chev" :class="{ open: hostMenuOpen }" />
           </button>
           <Transition name="pnl-drop">
@@ -150,11 +150,12 @@
           <!-- 分组菜单 -->
           <nav class="pnl-menu">
             <div v-for="g in groups" :key="g.key" class="pnl-group" :class="{ active: expandedSet.has(g.key) || searching }">
-              <button class="pnl-group-head" :title="$t(g.titleKey)" @click.stop="toggleGroup(g.key)">
+              <!-- 折叠为窄图标条时隐藏分组标题与折叠按钮，全部分组项直接展开 -->
+              <button v-if="!(collapsed && !isMobile)" class="pnl-group-head" :title="$t(g.titleKey)" @click.stop="toggleGroup(g.key)">
                 <span class="pnl-group-title">{{ $t(g.titleKey) }}</span>
                 <ChevronDown :size="14" class="pnl-chev" :class="{ open: expandedSet.has(g.key) || searching }" />
               </button>
-              <div v-show="expandedSet.has(g.key) || searching" class="pnl-group-items">
+              <div v-show="expandedSet.has(g.key) || searching || (collapsed && !isMobile)" class="pnl-group-items">
                 <button
                   v-for="it in g.items"
                   :key="it.key"
@@ -691,14 +692,6 @@ watch(searching, (v) => {
 .pnl-host-chev.open { transform: rotate(180deg); }
 .pnl-host.remote { color: #7a3ce8; background: rgba(122, 60, 232, 0.08); border-color: rgba(122, 60, 232, 0.25); }
 .pnl-host.remote:hover { background: rgba(122, 60, 232, 0.14); }
-.pnl-host-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--g-primary);
-  flex-shrink: 0;
-}
-.pnl-host.remote .pnl-host-dot { background: #7a3ce8; }
 .pnl-host-menu { min-width: 200px; max-height: 300px; overflow-y: auto; }
 .pnl-host-menu .pnl-drop-item { justify-content: flex-start; gap: 8px; }
 .pnl-host-menu .pnl-drop-item.check > span.pnl-item-icon { color: var(--g-primary); }

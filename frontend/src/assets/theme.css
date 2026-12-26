@@ -656,9 +656,6 @@ html[data-theme="dark"] .pnl-host.remote {
   color: #c4b5fd;
   border-color: rgba(167, 139, 250, 0.42);
 }
-html[data-theme="dark"] .pnl-host.remote .pnl-host-dot {
-  background: #c4b5fd;
-}
 
 /* ---- 链接文字：深蓝 / 默认蓝在深色底上对比不足，统一改为高亮蓝 ---- */
 html[data-theme="dark"] a {

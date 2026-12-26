@@ -291,7 +291,7 @@ flowchart TD
 ## 十、插件专区（2026-12-19 新增）
 
 应用商店新增「插件专区」页签，用来分发与安装 GPOP 插件；frp 内网穿透、VPN 转发策略、
-内网映射、AI 助手四个原本内置在面板里的功能已拆成面板插件（`kind: panel`）：
+内网映射、AI 助手、Foxcode 五个原本内置在面板里的功能已拆成面板插件（`kind: panel`）：
 
 - **索引**：`Graw-app-store/scripts/generate_index.py` 同时扫描 `apps/` 与 `plugins/`，在 `index.json`
   顶层输出 `plugins` 数组与 `store.plugin_count`；面板 `/api/appstore/index` 与 `/api/plugins/catalog`
@@ -300,8 +300,8 @@ flowchart TD
   因此本地开发/测试无需配置 `GRAW_APP_STORE_DIR` 也能读本地索引与 `plugins/<id>/plugin.yml`。
 - **安装面板插件**：`POST /api/plugins/install` 识别 `kind: panel` 后只校验 `module` 并写入
   `data/plugins.json`，不执行 docker compose；启动/停止切换注册表 `enabled`，卸载时顺带停掉 frp/vpn 核心进程。
-- **门控**：后端 `route()` 对 `perm` 含 frp/vpn/netmap/ai 的路由检查 `pluginModuleActive()`，未启用返回 404；
-  前端 `store/plugins.js` 拉取 `/api/plugins/enabled` 过滤桌面/侧边栏/搜索入口，安装后即时刷新。
+- **门控**：后端 `route()` 对 `perm` 含 frp/vpn/netmap/ai/foxcode 的路由检查 `pluginModuleActive()`，未启用返回 404；
+  前端 `store/plugins.js` 拉取 `/api/plugins/enabled` 过滤桌面/侧边栏/搜索入口（Foxcode 快捷方式同样带 `plugin: 'foxcode'`），安装后即时刷新。
 
 ```mermaid
 flowchart TD
@@ -320,6 +320,7 @@ flowchart TD
 
 ## 更新记录
 
+- `2026-12-26`：Foxcode 拆分为面板插件（`plugins/foxcode/`，`module: foxcode`），加入索引 `plugins` 与前端入口门控。
 - `2026-12-19`：新增「十、插件专区」，记录 Graw-app-store `plugins/` 目录、索引生成、面板插件安装与模块门控。
 - `2026-11-21`：新增「九、应用生命周期」，讲清已安装应用的发现方式、启停/重建/升级、compose 参数编辑、备份/恢复/导入与端口直达；补充 `appstore_backups` 落盘。
 - `2026-09-25`：新建，讲清应用商店的索引来源与每日拉取配额、SSE 安装链路与任务中心日志落盘、`GRAW_HOST_DATA` 的容器路径换算、自定义 compose 的边界，以及站点 Git 部署的 webhook 验签与按 `node_id` 分发执行链路，并说明它与 GPOP 的区别。

@@ -194,7 +194,7 @@
       </div>
       <div class="clock">
         <div v-if="hostBadgeText && isAdmin()" class="host-badge" :class="{ remote: hostBadgeRemote }" :title="hostBadgeTitle">
-          <span class="dot"></span>{{ hostBadgeText }}
+          {{ hostBadgeText }}
         </div>
         <div>{{ clockTime }}</div>
         <div>{{ clockDate }}</div>
@@ -417,7 +417,7 @@ function onLoggedIn() {
   checkInstallCheck()
   // 初次安装：完成默认管理员改密后，强制选择主题与界面形态
   checkFirstRunSetup()
-  // 拉取已启用的面板插件模块（决定 frp/vpn/netmap/ai 等入口是否展示）
+  // 拉取已启用的面板插件模块（决定 frp/vpn/netmap/ai/foxcode 等入口是否展示）
   loadPluginModules(true)
 }
 
@@ -495,8 +495,8 @@ const shortcuts = ref([
   // 会话管理：在线会话列表、踢出单设备、强制全部下线（普通用户仅管理自己的会话）
   { key: 'sessions', label: '会话管理', titleKey: 'app.shortcut.sessions', icon: markRaw(MonitorSmartphone), component: markRaw(SessionsWindow), w: 900, h: 560, adminOnly: false, remoteCap: 'local' },
   { key: 'terminal', label: '终端', titleKey: 'app.shortcut.terminal', icon: markRaw(Terminal), component: markRaw(TerminalWindow), w: 780, h: 460, adminOnly: true, perm: 'terminal' },
-  // Foxcode：双击打开终端并自动输入 foxcode 命令启动（同终端模块权限）
-  { key: 'foxcode', label: 'Foxcode', icon: markRaw(Terminal), component: markRaw(TerminalWindow), w: 780, h: 460, adminOnly: true, perm: 'terminal', props: { autoCommand: 'foxcode' } },
+  // Foxcode：已拆分为应用商店「插件专区」的面板插件；双击打开终端并自动输入 foxcode 命令启动（同终端模块权限）
+  { key: 'foxcode', label: 'Foxcode', icon: markRaw(Terminal), component: markRaw(TerminalWindow), w: 780, h: 460, adminOnly: true, perm: 'terminal', plugin: 'foxcode', props: { autoCommand: 'foxcode' } },
   // 配置回滚：站点/防火墙配置的写前快照 + 一键恢复（管理员）
   { key: 'rollback', label: '配置回滚', titleKey: 'app.shortcut.rollback', icon: markRaw(History), component: markRaw(RollbackWindow), w: 980, h: 580, adminOnly: true, perm: 'backup' },
   // 批量操作中心：多节点批量命令 / 批量容器启停（管理员）
@@ -1247,6 +1247,11 @@ function openShortcut(key) {
 // Foxcode：打开终端并自动输入 foxcode 启动命令
 // 首次启动（浏览器本地从未记录过）弹窗提示需要安装，之后不再重复提醒
 function openFoxcode() {
+  // 插件未安装/未启用时交给 openWindow 统一提示去插件专区安装
+  if (!isPluginModuleEnabled('foxcode')) {
+    openWindow('foxcode')
+    return
+  }
   // 每次浏览器会话只弹一次（sessionStorage 关页即清空），首次启动提醒安装 foxcode
   if (!sessionStorage.getItem('graw_foxcode_warned')) {
     alert('需要安装 foxcode：pip install foxcode2')

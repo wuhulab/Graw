@@ -38,7 +38,17 @@ var (
 // 面板插件（kind=panel）的模块白名单：这些能力已从内核拆分为按需安装的插件。
 // 插件记录里 module 字段命中这里时，安装/启用后对应模块的路由与前端入口才会生效。
 var pluginPanelModules = map[string]bool{
-	"frp": true, "vpn": true, "netmap": true, "ai": true,
+	"frp": true, "vpn": true, "netmap": true, "ai": true, "foxcode": true,
+}
+
+// pluginPanelModuleList 返回允许的面板插件模块 key（按字母序），用于错误提示。
+func pluginPanelModuleList() []string {
+	out := make([]string, 0, len(pluginPanelModules))
+	for m := range pluginPanelModules {
+		out = append(out, m)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func pluginKindOf(rec map[string]any) string {
@@ -291,7 +301,7 @@ func validatePluginManifest(raw map[string]any) (map[string]any, error) {
 	if kind == "panel" {
 		module := strings.TrimSpace(str(raw["module"]))
 		if !pluginPanelModules[module] {
-			return nil, NewHTTPError(400, "panel 插件缺少合法的 module 字段（可选："+strings.Join([]string{"frp", "vpn", "netmap", "ai"}, "/")+"）")
+			return nil, NewHTTPError(400, "panel 插件缺少合法的 module 字段（可选："+strings.Join(pluginPanelModuleList(), "/")+"）")
 		}
 		manifest["module"] = module
 	}

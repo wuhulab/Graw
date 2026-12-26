@@ -979,8 +979,10 @@ export const pluginApi = {
 }
 
 // 简单运维助手：只允许调用终端（run_terminal）的 AI 助手
+// 支持无限工具调用（max_steps=-1），因此对话与审批续跑不设前端超时
 export const opsAssistantApi = {
   config: () => api.get('/opsassistant/config').then(r => r.data),
   saveConfig: (body) => api.put('/opsassistant/config', body).then(r => r.data),
-  chat: (body) => api.post('/opsassistant/chat', body, { timeout: 300000 }).then(r => r.data),
+  chat: (body) => api.post('/opsassistant/chat', body, { timeout: 0 }).then(r => r.data),
+  approve: (body) => api.post('/opsassistant/approve', body, { timeout: 0 }).then(r => r.data),
 }

@@ -270,19 +270,28 @@ flowchart TD
 
 ---
 
-## 简单运维助手（只调用终端，2026-12-19 新增）
+## 简单运维助手（只调用终端，2026-12-19 新增，2026-12-26 更新）
 
 「运维助手」是一个极简 AI 对话窗口（桌面/侧边栏入口，`perm=terminal`），模型**只能**调用
 唯一工具 `run_terminal`，没有文件、Docker、数据库等其它工具：
 
-1. 模型配置保存在 `data/opsassistant.json`（`base_url` / `api_key` / `model` / 超时 / 最大步数），
-   接口 `GET/PUT /api/opsassistant/config` 只回 `api_key_set`。
+1. 模型配置保存在 `data/opsassistant.json`（`base_url` / `api_key` / `model` / 超时 /
+   `max_steps` / `exec_mode`），接口 `GET/PUT /api/opsassistant/config` 只回 `api_key_set`：
+   - `base_url` 默认 `https://fai.shunx.top/v1`（留空自动回落到默认地址）；
+   - `max_steps` 默认 `-1` 表示**无限调用**；正整数上限 100；
+   - `exec_mode` 可选 `sole`（自动执行）或 `approve`（执行前确认），**默认 `approve`**。
 2. `POST /api/opsassistant/chat` 把系统提示、最近 10 条历史与用户消息发给 OpenAI 兼容接口，
    请求里只声明 `run_terminal` 一个函数工具；模型返回其它工具名一律拒绝。
-3. 每条 `run_terminal` 命令经 `HostShell` 在当前管理节点执行（本地 / chroot / SSH 远端沿用
-   现有节点作用域），输出截断后作为 tool 消息回给模型，最多循环 `max_steps`（默认 5，上限 10）步。
-4. 明显破坏性命令（`rm -rf /`、`mkfs`、`dd of=/dev/...`、关机/重启、fork 炸弹）会被拦截并
-   写入审计日志；每条实际执行的命令也写一条「运维助手执行命令」审计。
+3. `exec_mode=sole` 时，每条 `run_terminal` 命令直接经 `HostShell` 在当前管理节点执行
+   （本地 / chroot / SSH 远端沿用现有节点作用域），输出截断后作为 tool 消息回给模型，
+   循环到最终回答或达到 `max_steps` 上限。
+4. `exec_mode=approve` 时，模型返回工具调用后先暂停：后端把待执行命令存入进程内审批表
+   （15 分钟过期、最多 64 条、仅发起人可操作、一次取用即失效），响应返回 `pending`
+   审批单；前端展示命令与「批准执行 / 拒绝」按钮，点击后调用
+   `POST /api/opsassistant/approve` 续跑——批准则执行并把输出回给模型，拒绝则回传拒绝说明，
+   后续模型若再次请求命令会继续暂停审批。审批决定写一条「运维助手审批」审计。
+5. 明显破坏性命令（`rm -rf /`、`mkfs`、`dd of=/dev/...`、关机/重启、fork 炸弹）在两种模式下
+   都会被拦截并写入审计日志；每条实际执行的命令也写一条「运维助手执行命令」审计。
 
 ```mermaid
 sequenceDiagram
@@ -293,13 +302,21 @@ sequenceDiagram
     participant H as HostShell
     U->>F: 输入运维需求
     F->>A: POST /api/opsassistant/chat
-    loop 最多 max_steps 步
+    loop 步数未达上限（max_steps=-1 时无限）
         A->>M: chat/completions (tools=[run_terminal])
         M-->>A: tool_calls: run_terminal(command)
-        A->>A: 命令黑名单校验 + 写审计
-        A->>H: 执行 shell 命令（当前节点）
-        H-->>A: exit_code/stdout/stderr
-        A->>M: role=tool 结果
+        alt exec_mode = approve（默认）
+            A-->>F: pending 审批单 {id, calls}
+            F-->>U: 展示待审批命令（批准 / 拒绝）
+            U->>F: 点击批准或拒绝
+            F->>A: POST /api/opsassistant/approve
+        end
+        opt 批准执行（sole 模式直接执行）
+            A->>A: 命令黑名单校验 + 写审计
+            A->>H: 执行 shell 命令（当前节点）
+            H-->>A: exit_code/stdout/stderr
+        end
+        A->>M: role=tool 结果（执行输出或拒绝说明）
     end
     M-->>A: 最终回答
     A-->>F: reply + steps 轨迹
@@ -310,6 +327,7 @@ sequenceDiagram
 
 ## 更新记录
 
+- 2026-12-26：运维助手默认接口改为 `https://fai.shunx.top/v1`；最大工具调用次数支持 `-1`（无限，默认）；新增执行模式 `sole` / `approve`（默认审批），新增 `POST /api/opsassistant/approve` 与前端待审批命令交互。
 - 2026-12-19：新增「简单运维助手」窗口与 `/api/opsassistant/*` 接口，仅暴露 `run_terminal` 终端工具。
 - 2026-11-28：
   - 新增右侧「工具」书签与多持久终端浮窗：每个终端带独立 `sid`，会话键为

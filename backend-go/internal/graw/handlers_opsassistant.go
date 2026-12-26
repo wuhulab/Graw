@@ -12,15 +12,23 @@ package graw
 //     每条命令写入审计日志；
 //   - 拦截明显破坏宿主机的命令模式（rm -rf /、mkfs、dd 写块设备、关机等）；
 //   - 模型凭据保存在 data/opsassistant.json（0600），接口只回 api_key_set。
+//
+// 执行模式（exec_mode）：
+//   - sole：模型返回工具调用后自动执行（受 max_steps 限制，-1 为无限调用）；
+//   - approve（默认）：模型返回工具调用后暂停并返回 pending 审批单，用户通过
+//     POST /api/opsassistant/approve 批准/拒绝后才继续执行与对话循环；
+//     审批单保存在进程内存，15 分钟过期且仅本人可操作。
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"path"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -29,16 +37,23 @@ type opsAssistantConfig struct {
 	APIKey         string `json:"api_key"`
 	Model          string `json:"model"`
 	TimeoutSeconds int    `json:"timeout_seconds"`
-	MaxSteps       int    `json:"max_steps"`
+	MaxSteps       int    `json:"max_steps"` // -1 表示无限调用
+	ExecMode       string `json:"exec_mode"` // sole=自动执行 / approve=执行前审批
 }
 
 const (
-	opsAssistantDefaultTimeout = 30
-	opsAssistantMaxTimeout     = 300
-	opsAssistantDefaultSteps   = 5
-	opsAssistantMaxSteps       = 10
-	opsAssistantMaxOutput      = 6000
-	opsAssistantMaxMessage     = 4000
+	opsAssistantDefaultBaseURL  = "https://fai.shunx.top/v1"
+	opsAssistantDefaultTimeout  = 30
+	opsAssistantMaxTimeout      = 300
+	opsAssistantDefaultSteps    = -1 // 默认无限调用
+	opsAssistantMaxSteps        = 100
+	opsAssistantDefaultExecMode = "approve"
+	opsAssistantModeSole        = "sole"
+	opsAssistantModeApprove     = "approve"
+	opsAssistantMaxOutput       = 6000
+	opsAssistantMaxMessage      = 4000
+	opsAssistantPendingTTL      = 15 * time.Minute
+	opsAssistantPendingMax      = 64
 )
 
 var opsAssistantBlockedPatterns = []struct {
@@ -55,13 +70,38 @@ var opsAssistantBlockedPatterns = []struct {
 func opsAssistantConfigPath() string { return DataPath("opsassistant.json") }
 
 func loadOpsAssistantConfig() opsAssistantConfig {
-	cfg := opsAssistantConfig{TimeoutSeconds: opsAssistantDefaultTimeout, MaxSteps: opsAssistantDefaultSteps}
+	cfg := opsAssistantConfig{
+		BaseURL: opsAssistantDefaultBaseURL, TimeoutSeconds: opsAssistantDefaultTimeout,
+		MaxSteps: opsAssistantDefaultSteps, ExecMode: opsAssistantDefaultExecMode,
+	}
 	_ = ReadJSON(opsAssistantConfigPath(), &cfg)
+	return opsAssistantNormalizeConfig(cfg)
+}
+
+// opsAssistantNormalizeConfig 归一化配置：补齐默认值并约束范围。
+func opsAssistantNormalizeConfig(cfg opsAssistantConfig) opsAssistantConfig {
+	cfg.BaseURL = strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
+	if cfg.BaseURL == "" {
+		cfg.BaseURL = opsAssistantDefaultBaseURL
+	}
+	cfg.Model = strings.TrimSpace(cfg.Model)
 	if cfg.TimeoutSeconds <= 0 {
 		cfg.TimeoutSeconds = opsAssistantDefaultTimeout
 	}
-	if cfg.MaxSteps <= 0 {
+	if cfg.TimeoutSeconds > opsAssistantMaxTimeout {
+		cfg.TimeoutSeconds = opsAssistantMaxTimeout
+	}
+	if cfg.MaxSteps == 0 {
 		cfg.MaxSteps = opsAssistantDefaultSteps
+	}
+	if cfg.MaxSteps < -1 {
+		cfg.MaxSteps = -1
+	}
+	if cfg.MaxSteps > opsAssistantMaxSteps {
+		cfg.MaxSteps = opsAssistantMaxSteps
+	}
+	if cfg.ExecMode != opsAssistantModeSole && cfg.ExecMode != opsAssistantModeApprove {
+		cfg.ExecMode = opsAssistantDefaultExecMode
 	}
 	return cfg
 }
@@ -76,6 +116,7 @@ func opsAssistantConfigPublic(cfg opsAssistantConfig) map[string]any {
 		"base_url": cfg.BaseURL, "model": cfg.Model,
 		"api_key_set":     strings.TrimSpace(cfg.APIKey) != "",
 		"timeout_seconds": cfg.TimeoutSeconds, "max_steps": cfg.MaxSteps,
+		"exec_mode":  cfg.ExecMode,
 		"configured": strings.TrimSpace(cfg.BaseURL) != "" && strings.TrimSpace(cfg.Model) != "",
 	}
 }
@@ -310,6 +351,218 @@ func opsAssistantTools() []any {
 	}
 }
 
+type opsAssistantCall struct {
+	ID             string
+	Name           string
+	Command        string
+	TimeoutSeconds int
+}
+
+type opsAssistantLoopState struct {
+	cfg          opsAssistantConfig
+	operator     string
+	messages     []any
+	traces       []map[string]any
+	modelName    string
+	usage        any
+	lastContent  string
+	pendingReply string
+	stepsUsed    int
+	pendingCalls []opsAssistantCall
+	pendingList  []map[string]any
+}
+
+type opsAssistantPending struct {
+	Username    string
+	Config      opsAssistantConfig
+	Messages    []any
+	Calls       []opsAssistantCall
+	Model       string
+	Usage       any
+	LastContent string
+	StepsUsed   int
+	CreatedAt   time.Time
+}
+
+var (
+	opsAssistantPendingMu  sync.Mutex
+	opsAssistantPendingMap = map[string]*opsAssistantPending{}
+)
+
+func opsAssistantParseCalls(calls []any, cfg opsAssistantConfig) ([]opsAssistantCall, []map[string]any) {
+	parsed := make([]opsAssistantCall, 0, len(calls))
+	public := make([]map[string]any, 0, len(calls))
+	for _, rawCall := range calls {
+		call := mapOf(rawCall)
+		fn := mapOf(call["function"])
+		name := str(fn["name"])
+		var args map[string]any
+		_ = json.Unmarshal([]byte(str(fn["arguments"])), &args)
+		command := ""
+		timeout := cfg.TimeoutSeconds
+		if name == "run_terminal" {
+			command = strings.TrimSpace(str(args["command"]))
+			if t := intOf(args["timeout_seconds"]); t > 0 {
+				timeout = t
+			}
+		}
+		parsed = append(parsed, opsAssistantCall{
+			ID: str(call["id"]), Name: name, Command: command, TimeoutSeconds: timeout,
+		})
+		public = append(public, map[string]any{
+			"id": str(call["id"]), "tool": name, "command": command, "timeout_seconds": timeout,
+		})
+	}
+	return parsed, public
+}
+
+// handleToolCalls 把一批工具调用结果写回 messages 并记录前端展示轨迹。
+// reject=true 表示用户在审批模式中拒绝了本批命令：不执行，只回传拒绝结果给模型。
+func (s *opsAssistantLoopState) handleToolCalls(calls []opsAssistantCall, reject bool) {
+	for _, call := range calls {
+		if call.Name != "run_terminal" {
+			// 工具白名单：只允许 run_terminal，其它名称直接拒绝并回传给模型。
+			s.messages = append(s.messages, map[string]any{
+				"role": "tool", "tool_call_id": call.ID, "name": call.Name,
+				"content": `{"error":"仅允许调用 run_terminal 工具"}`,
+			})
+			s.traces = append(s.traces, map[string]any{
+				"tool": call.Name, "blocked": true, "error": "仅允许调用 run_terminal 工具",
+			})
+			continue
+		}
+		if reject {
+			s.messages = append(s.messages, map[string]any{
+				"role": "tool", "tool_call_id": call.ID, "name": "run_terminal",
+				"content": `{"error":"用户拒绝执行该命令","rejected":true}`,
+			})
+			s.traces = append(s.traces, map[string]any{
+				"tool": "run_terminal", "command": call.Command, "rejected": true,
+				"error": "用户拒绝执行该命令",
+			})
+			continue
+		}
+		resultText, trace := opsAssistantRunTerminal(call.Command, call.TimeoutSeconds, s.operator)
+		s.traces = append(s.traces, trace)
+		s.messages = append(s.messages, map[string]any{
+			"role": "tool", "tool_call_id": call.ID, "name": "run_terminal",
+			"content": resultText,
+		})
+	}
+}
+
+// run 循环调用模型并处理工具调用，直到得到最终回答、达到最大步数上限，
+// 或在审批模式下遇到待确认的工具调用（返回 pending=true，等待 /approve 继续）。
+func (s *opsAssistantLoopState) run(ctx context.Context) (pending bool, reply string, truncated bool, err error) {
+	tools := opsAssistantTools()
+	for {
+		if ctx != nil && ctx.Err() != nil {
+			return false, "", false, ctx.Err()
+		}
+		if s.cfg.MaxSteps >= 0 && s.stepsUsed >= s.cfg.MaxSteps {
+			return false, "", true, nil
+		}
+		msg, model, used, err := opsAssistantCallModel(s.cfg, s.messages, tools)
+		if err != nil {
+			return false, "", false, err
+		}
+		s.modelName = model
+		s.usage = used
+		content := str(msg["content"])
+		if content != "" {
+			s.lastContent = content
+		}
+		calls, _ := msg["tool_calls"].([]any)
+		if len(calls) == 0 {
+			return false, content, false, nil
+		}
+		s.messages = append(s.messages, map[string]any{"role": "assistant", "content": content, "tool_calls": calls})
+		s.stepsUsed++
+		parsed, public := opsAssistantParseCalls(calls, s.cfg)
+		if s.cfg.ExecMode == opsAssistantModeApprove {
+			s.pendingReply = content
+			s.pendingCalls = parsed
+			s.pendingList = public
+			return true, "", false, nil
+		}
+		s.handleToolCalls(parsed, false)
+	}
+}
+
+func opsAssistantPurgePendingLocked(now time.Time) {
+	for id, p := range opsAssistantPendingMap {
+		if now.Sub(p.CreatedAt) > opsAssistantPendingTTL {
+			delete(opsAssistantPendingMap, id)
+		}
+	}
+	for len(opsAssistantPendingMap) >= opsAssistantPendingMax {
+		oldestID := ""
+		var oldest time.Time
+		for id, p := range opsAssistantPendingMap {
+			if oldestID == "" || p.CreatedAt.Before(oldest) {
+				oldestID, oldest = id, p.CreatedAt
+			}
+		}
+		if oldestID == "" {
+			break
+		}
+		delete(opsAssistantPendingMap, oldestID)
+	}
+}
+
+func opsAssistantStorePending(p *opsAssistantPending) (string, error) {
+	opsAssistantPendingMu.Lock()
+	defer opsAssistantPendingMu.Unlock()
+	now := time.Now()
+	opsAssistantPurgePendingLocked(now)
+	id, err := randomHexErr(32)
+	if err != nil {
+		return "", NewHTTPError(500, "生成审批令牌失败")
+	}
+	for opsAssistantPendingMap[id] != nil {
+		id, err = randomHexErr(32)
+		if err != nil {
+			return "", NewHTTPError(500, "生成审批令牌失败")
+		}
+	}
+	p.CreatedAt = now
+	opsAssistantPendingMap[id] = p
+	return id, nil
+}
+
+func opsAssistantTakePending(id, username string) *opsAssistantPending {
+	opsAssistantPendingMu.Lock()
+	defer opsAssistantPendingMu.Unlock()
+	opsAssistantPurgePendingLocked(time.Now())
+	p := opsAssistantPendingMap[id]
+	if p == nil || p.Username != username {
+		return nil
+	}
+	delete(opsAssistantPendingMap, id)
+	return p
+}
+
+func opsAssistantChatResponse(state *opsAssistantLoopState, pendingID string, pendingList []map[string]any, reply string, truncated bool) map[string]any {
+	resp := map[string]any{
+		"ok": true, "reply": reply, "steps": state.traces,
+		"model": state.modelName, "usage": state.usage,
+	}
+	if pendingID != "" {
+		resp["pending"] = map[string]any{"id": pendingID, "calls": pendingList}
+	}
+	if truncated {
+		resp["truncated"] = true
+	}
+	return resp
+}
+
+func opsAssistantTruncatedReply(state *opsAssistantLoopState) string {
+	if state.lastContent != "" {
+		return state.lastContent
+	}
+	return "已达到最大工具调用步数，已停止继续执行。请缩小问题范围后重试。"
+}
+
 func registerOpsAssistantRoutes(a *App) {
 	a.Get("/api/opsassistant/config", perm("terminal"), func(w http.ResponseWriter, r *http.Request) error {
 		return WriteJSON(w, 200, opsAssistantConfigPublic(loadOpsAssistantConfig()))
@@ -321,20 +574,22 @@ func registerOpsAssistantRoutes(a *App) {
 			Model          string `json:"model"`
 			TimeoutSeconds int    `json:"timeout_seconds"`
 			MaxSteps       int    `json:"max_steps"`
+			ExecMode       string `json:"exec_mode"`
 			ClearAPIKey    bool   `json:"clear_api_key"`
 		}
 		if err := DecodeJSON(r, &req); err != nil {
 			return err
 		}
 		cfg := loadOpsAssistantConfig()
-		if base := strings.TrimSpace(req.BaseURL); base != "" {
-			if err := validateAIURL(base); err != nil {
-				return err
-			}
-			cfg.BaseURL = strings.TrimRight(base, "/")
-		} else {
-			cfg.BaseURL = ""
+		// 接口地址留空时回落到默认地址 fai.shunx.top/v1
+		base := strings.TrimSpace(req.BaseURL)
+		if base == "" {
+			base = opsAssistantDefaultBaseURL
 		}
+		if err := validateAIURL(base); err != nil {
+			return err
+		}
+		cfg.BaseURL = strings.TrimRight(base, "/")
 		if model := strings.TrimSpace(req.Model); len(model) > 128 {
 			return NewHTTPError(400, "模型名称不超过 128 字")
 		} else {
@@ -354,12 +609,22 @@ func registerOpsAssistantRoutes(a *App) {
 			}
 			cfg.TimeoutSeconds = req.TimeoutSeconds
 		}
-		if req.MaxSteps > 0 {
+		if req.MaxSteps != 0 {
+			if req.MaxSteps < -1 {
+				return NewHTTPError(400, "最大工具调用次数不能小于 -1（-1 表示无限调用）")
+			}
 			if req.MaxSteps > opsAssistantMaxSteps {
 				req.MaxSteps = opsAssistantMaxSteps
 			}
 			cfg.MaxSteps = req.MaxSteps
 		}
+		if mode := strings.ToLower(strings.TrimSpace(req.ExecMode)); mode != "" {
+			if mode != opsAssistantModeSole && mode != opsAssistantModeApprove {
+				return NewHTTPError(400, "执行模式仅支持 sole（自动执行）或 approve（审批）")
+			}
+			cfg.ExecMode = mode
+		}
+		cfg = opsAssistantNormalizeConfig(cfg)
 		if err := saveOpsAssistantConfig(cfg); err != nil {
 			return err
 		}
@@ -384,7 +649,7 @@ func registerOpsAssistantRoutes(a *App) {
 		}
 		cfg := loadOpsAssistantConfig()
 		if strings.TrimSpace(cfg.BaseURL) == "" || strings.TrimSpace(cfg.Model) == "" {
-			return NewHTTPError(400, "请先配置运维助手的模型地址与模型名称")
+			return NewHTTPError(400, "请先配置运维助手的模型名称")
 		}
 		operator := CurrentUser(r).Username()
 		systemPrompt := "你是 Graw 面板的「简单运维助手」。你只有一个工具：run_terminal（在当前管理节点执行非交互式 shell 命令）。" +
@@ -405,78 +670,79 @@ func registerOpsAssistantRoutes(a *App) {
 			messages = append(messages, map[string]any{"role": role, "content": opsAssistantTruncate(content, 4000)})
 		}
 		messages = append(messages, map[string]any{"role": "user", "content": message})
-		tools := opsAssistantTools()
-		maxSteps := cfg.MaxSteps
-		if maxSteps <= 0 {
-			maxSteps = opsAssistantDefaultSteps
+		state := &opsAssistantLoopState{
+			cfg: cfg, operator: operator, messages: messages,
+			traces: []map[string]any{}, modelName: cfg.Model,
 		}
-		if maxSteps > opsAssistantMaxSteps {
-			maxSteps = opsAssistantMaxSteps
+		pending, reply, truncated, err := state.run(r.Context())
+		if err != nil {
+			return err
 		}
-		traces := []map[string]any{}
-		modelName := cfg.Model
-		var usage any
-		lastContent := ""
-		for step := 0; step < maxSteps; step++ {
-			msg, model, used, err := opsAssistantCallModel(cfg, messages, tools)
+		if pending {
+			id, err := opsAssistantStorePending(&opsAssistantPending{
+				Username: operator, Config: cfg, Messages: state.messages,
+				Calls: state.pendingCalls, Model: state.modelName, Usage: state.usage,
+				LastContent: state.lastContent, StepsUsed: state.stepsUsed,
+			})
 			if err != nil {
 				return err
 			}
-			modelName = model
-			usage = used
-			content := str(msg["content"])
-			if content != "" {
-				lastContent = content
-			}
-			calls, _ := msg["tool_calls"].([]any)
-			if len(calls) == 0 {
-				return WriteJSON(w, 200, map[string]any{
-					"ok": true, "reply": content, "steps": traces,
-					"model": modelName, "usage": usage,
-				})
-			}
-			assistantMsg := map[string]any{"role": "assistant", "content": content, "tool_calls": calls}
-			messages = append(messages, assistantMsg)
-			for _, rawCall := range calls {
-				call := mapOf(rawCall)
-				callID := str(call["id"])
-				fn := mapOf(call["function"])
-				name := str(fn["name"])
-				argsRaw := str(fn["arguments"])
-				var args map[string]any
-				_ = json.Unmarshal([]byte(argsRaw), &args)
-				if name != "run_terminal" {
-					// 工具白名单：只允许 run_terminal，其它名称直接拒绝并回传给模型。
-					messages = append(messages, map[string]any{
-						"role": "tool", "tool_call_id": callID, "name": name,
-						"content": `{"error":"仅允许调用 run_terminal 工具"}`,
-					})
-					traces = append(traces, map[string]any{
-						"tool": name, "blocked": true, "error": "仅允许调用 run_terminal 工具",
-					})
-					continue
-				}
-				command := strings.TrimSpace(str(args["command"]))
-				timeoutOverride := intOf(args["timeout_seconds"])
-				if timeoutOverride <= 0 {
-					timeoutOverride = cfg.TimeoutSeconds
-				}
-				resultText, trace := opsAssistantRunTerminal(command, timeoutOverride, operator)
-				traces = append(traces, trace)
-				messages = append(messages, map[string]any{
-					"role": "tool", "tool_call_id": callID, "name": "run_terminal",
-					"content": resultText,
-				})
-			}
+			return WriteJSON(w, 200, opsAssistantChatResponse(state, id, state.pendingList, state.pendingReply, false))
 		}
-		// 达到最大工具调用步数：不再继续执行，返回已有文本与轨迹。
-		reply := lastContent
-		if reply == "" {
-			reply = "已达到最大工具调用步数，已停止继续执行。请缩小问题范围后重试。"
+		if truncated {
+			reply = opsAssistantTruncatedReply(state)
 		}
-		return WriteJSON(w, 200, map[string]any{
-			"ok": true, "reply": reply, "steps": traces, "truncated": true,
-			"model": modelName, "usage": usage,
-		})
+		return WriteJSON(w, 200, opsAssistantChatResponse(state, "", nil, reply, truncated))
+	})
+
+	// 审批模式续跑：批准则执行本批命令，拒绝则把拒绝结果回给模型，随后继续对话循环
+	// （可能再次暂停等待下一批命令审批，或直接给出最终回答）。
+	a.Post("/api/opsassistant/approve", perm("terminal"), func(w http.ResponseWriter, r *http.Request) error {
+		var req struct {
+			ID      string `json:"id"`
+			Approve bool   `json:"approve"`
+		}
+		if err := DecodeJSON(r, &req); err != nil {
+			return err
+		}
+		id := strings.TrimSpace(req.ID)
+		if id == "" {
+			return NewHTTPError(400, "缺少审批 ID")
+		}
+		operator := CurrentUser(r).Username()
+		p := opsAssistantTakePending(id, operator)
+		if p == nil {
+			return NewHTTPError(404, "审批请求已过期或不存在，请重新发送")
+		}
+		detail := "批准执行 " + itoa(len(p.Calls)) + " 条命令"
+		if !req.Approve {
+			detail = "拒绝执行 " + itoa(len(p.Calls)) + " 条命令"
+		}
+		AuditRecord("运维助手审批", operator, "", detail)
+		state := &opsAssistantLoopState{
+			cfg: p.Config, operator: operator, messages: p.Messages,
+			traces: []map[string]any{}, modelName: p.Model, usage: p.Usage,
+			lastContent: p.LastContent, stepsUsed: p.StepsUsed,
+		}
+		state.handleToolCalls(p.Calls, !req.Approve)
+		pending, reply, truncated, err := state.run(r.Context())
+		if err != nil {
+			return err
+		}
+		if pending {
+			newID, err := opsAssistantStorePending(&opsAssistantPending{
+				Username: operator, Config: p.Config, Messages: state.messages,
+				Calls: state.pendingCalls, Model: state.modelName, Usage: state.usage,
+				LastContent: state.lastContent, StepsUsed: state.stepsUsed,
+			})
+			if err != nil {
+				return err
+			}
+			return WriteJSON(w, 200, opsAssistantChatResponse(state, newID, state.pendingList, state.pendingReply, false))
+		}
+		if truncated {
+			reply = opsAssistantTruncatedReply(state)
+		}
+		return WriteJSON(w, 200, opsAssistantChatResponse(state, "", nil, reply, truncated))
 	})
 }

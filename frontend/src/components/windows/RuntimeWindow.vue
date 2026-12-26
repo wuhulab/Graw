@@ -17,7 +17,7 @@
           <div v-if="createMenuOpen" class="create-menu" :style="{ left: menuX + 'px', top: menuY + 'px' }" @click.stop>
             <div class="menu-title">{{ $t('runtime.chooseRuntime') }}</div>
             <div v-for="rt in templates" :key="rt.type" class="menu-item" @click="pickType(rt.type)">
-              <span class="rt-dot"></span>{{ typeLabel(rt.type) }}
+              {{ typeLabel(rt.type) }}
             </div>
           </div>
         </Teleport>
@@ -228,5 +228,5 @@ th { background: var(--g-surface-muted); position: sticky; top: 0; }
 .menu-title { padding: 6px 14px; font-size: 11px; color: var(--g-text-muted); font-weight: 600; }
 .menu-item { padding: 8px 14px; font-size: 12.5px; cursor: pointer; color: var(--g-text); display: flex; align-items: center; gap: 8px; }
 .menu-item:hover { background: var(--g-surface-soft); }
-.rt-dot { width: 8px; height: 8px; border-radius: 50%; background: #0a84ff; }
+
 </style>

@@ -76,7 +76,7 @@ icon: icon.png            # 可选，图标文件名（面板预留）
 
 # 插件类型：app（默认，Docker Compose 应用）或 panel（面板内置能力插件）
 kind: app                 # 可选；panel 插件不启动容器，只登记注册表并启用内置模块
-module: ""                # kind=panel 时必填：frp / vpn / netmap / ai
+module: ""                # kind=panel 时必填：frp / vpn / netmap / ai / foxcode
 
 capabilities:             # 可选，能力白名单（未声明则对应开放接口被拒）
   - panel_info            # 允许 GET  /api/op/me
@@ -101,10 +101,10 @@ tags:                     # 可选，标签
 
 ### 2.3 面板插件（kind: panel）
 
-`frp` 内网穿透、`vpn` 转发策略、`netmap` 内网映射、`ai` AI 助手已从面板内核拆分为
+`frp` 内网穿透、`vpn` 转发策略、`netmap` 内网映射、`ai` AI 助手、`foxcode` Foxcode 已从面板内核拆分为
 **面板插件**，由 `Graw-app-store/plugins/<id>/plugin.yml` 发布到应用商店「插件专区」：
 
-- 清单声明 `kind: panel` 与 `module`（`frp` / `vpn` / `netmap` / `ai`），无需 `docker-compose.yml`；
+- 清单声明 `kind: panel` 与 `module`（`frp` / `vpn` / `netmap` / `ai` / `foxcode`），无需 `docker-compose.yml`；
 - 安装只写入 `data/plugins.json` 注册表，不启动容器；启动/停止即切换注册表 `enabled` 状态；
 - 未安装或未启用时，对应模块的 `/api/*` 路由返回 404（提示去「插件专区」安装），
   前端桌面/侧边栏也不展示入口；安装/启用后路由与入口立即生效（无需重启面板）；

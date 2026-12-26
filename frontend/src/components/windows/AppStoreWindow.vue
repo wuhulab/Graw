@@ -243,7 +243,7 @@ const mode = ref('store')   // store=商店索引，plugin=插件专区，instal
 const loading = ref(false)   // 索引加载中（禁用刷新按钮）
 const indexState = reactive({ source: '', updated_at: '', error: '' })   // 索引来源（远程/本地）、更新时间、错误信息
 
-// ---- 插件专区（frp / vpn / netmap / ai-assistant 等面板插件） ----
+// ---- 插件专区（frp / vpn / netmap / ai-assistant / foxcode 等面板插件） ----
 const plugins = ref([])             // 插件专区列表（含 installed/enabled 状态）
 const pluginsLoading = ref(false)   // 插件目录加载中
 const pluginBusy = ref('')          // 正在安装/启停/卸载的插件 id（防重复点击）

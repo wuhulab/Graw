@@ -1014,6 +1014,186 @@ func TestOpsAssistantTruncateKeepsUTF8(t *testing.T) {
 	}
 }
 
+// TestOpsAssistantConfigDefaults 验证运维助手默认配置（默认 API / 无限调用 / 审批模式）与范围归一化。
+func TestOpsAssistantConfigDefaults(t *testing.T) {
+	cfg := opsAssistantNormalizeConfig(opsAssistantConfig{})
+	if cfg.BaseURL != "https://fai.shunx.top/v1" {
+		t.Errorf("默认 API 应为 https://fai.shunx.top/v1，实际 %q", cfg.BaseURL)
+	}
+	if cfg.MaxSteps != -1 {
+		t.Errorf("默认最大工具调用次数应为 -1（无限），实际 %d", cfg.MaxSteps)
+	}
+	if cfg.ExecMode != opsAssistantModeApprove {
+		t.Errorf("默认执行模式应为 approve，实际 %q", cfg.ExecMode)
+	}
+	if cfg.TimeoutSeconds != opsAssistantDefaultTimeout {
+		t.Errorf("默认超时应为 %d，实际 %d", opsAssistantDefaultTimeout, cfg.TimeoutSeconds)
+	}
+	cfg = opsAssistantNormalizeConfig(opsAssistantConfig{BaseURL: "https://example.com/v1/", MaxSteps: 999, ExecMode: "sole"})
+	if cfg.BaseURL != "https://example.com/v1" {
+		t.Errorf("BaseURL 应去除末尾斜杠，实际 %q", cfg.BaseURL)
+	}
+	if cfg.MaxSteps != opsAssistantMaxSteps {
+		t.Errorf("超过上限应被截断为 %d，实际 %d", opsAssistantMaxSteps, cfg.MaxSteps)
+	}
+	if cfg.ExecMode != opsAssistantModeSole {
+		t.Errorf("合法执行模式应保留，实际 %q", cfg.ExecMode)
+	}
+	cfg = opsAssistantNormalizeConfig(opsAssistantConfig{MaxSteps: -5, ExecMode: "unknown"})
+	if cfg.MaxSteps != -1 {
+		t.Errorf("小于 -1 的步数应归一化为 -1，实际 %d", cfg.MaxSteps)
+	}
+	if cfg.ExecMode != opsAssistantModeApprove {
+		t.Errorf("非法执行模式应回退为 approve，实际 %q", cfg.ExecMode)
+	}
+}
+
+// TestOpsAssistantParseCalls 验证工具调用解析只接受 run_terminal 的命令与超时，并生成前端审批单。
+func TestOpsAssistantParseCalls(t *testing.T) {
+	cfg := opsAssistantConfig{TimeoutSeconds: 30}
+	calls := []any{
+		map[string]any{
+			"id": "c1",
+			"function": map[string]any{
+				"name":      "run_terminal",
+				"arguments": `{"command":"df -h","timeout_seconds":45}`,
+			},
+		},
+		map[string]any{
+			"id": "c2",
+			"function": map[string]any{
+				"name":      "other_tool",
+				"arguments": `{"command":"rm -rf /"}`,
+			},
+		},
+	}
+	parsed, public := opsAssistantParseCalls(calls, cfg)
+	if len(parsed) != 2 || len(public) != 2 {
+		t.Fatalf("应解析出 2 条调用，实际 parsed=%d public=%d", len(parsed), len(public))
+	}
+	if parsed[0].Command != "df -h" || parsed[0].TimeoutSeconds != 45 {
+		t.Errorf("run_terminal 解析错误: %+v", parsed[0])
+	}
+	if public[0]["command"] != "df -h" || public[0]["timeout_seconds"] != 45 {
+		t.Errorf("审批单展示字段错误: %+v", public[0])
+	}
+	if parsed[1].Name != "other_tool" || public[1]["tool"] != "other_tool" || public[1]["command"] != "" {
+		t.Errorf("非白名单工具应保留名称且不暴露命令: parsed=%+v public=%+v", parsed[1], public[1])
+	}
+}
+
+// TestOpsAssistantPendingLifecycle 验证审批单只能由发起人取出，且取用一次即失效。
+func TestOpsAssistantPendingLifecycle(t *testing.T) {
+	opsAssistantPendingMu.Lock()
+	opsAssistantPendingMap = map[string]*opsAssistantPending{}
+	opsAssistantPendingMu.Unlock()
+	t.Cleanup(func() {
+		opsAssistantPendingMu.Lock()
+		opsAssistantPendingMap = map[string]*opsAssistantPending{}
+		opsAssistantPendingMu.Unlock()
+	})
+	id, err := opsAssistantStorePending(&opsAssistantPending{
+		Username: "alice", Calls: []opsAssistantCall{{ID: "c1", Name: "run_terminal", Command: "df -h"}},
+	})
+	if err != nil || id == "" {
+		t.Fatalf("存储审批单失败: id=%q err=%v", id, err)
+	}
+	if p := opsAssistantTakePending(id, "bob"); p != nil {
+		t.Fatal("其它用户不应能取出审批单")
+	}
+	p := opsAssistantTakePending(id, "alice")
+	if p == nil || len(p.Calls) != 1 || p.Calls[0].Command != "df -h" {
+		t.Fatalf("发起人应能取出审批单: %+v", p)
+	}
+	if again := opsAssistantTakePending(id, "alice"); again != nil {
+		t.Fatal("审批单取用一次后应失效")
+	}
+}
+
+// TestOpsAssistantApprovalLoop 验证审批模式先暂停返回待审批命令，拒绝后把拒绝结果回给模型并继续得到回答。
+func TestOpsAssistantApprovalLoop(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		if calls == 1 {
+			// 第一次返回工具调用，触发审批暂停
+			_, _ = w.Write([]byte(`{"model":"fake","choices":[{"message":{"content":"先检查磁盘","tool_calls":[{"id":"call_1","type":"function","function":{"name":"run_terminal","arguments":"{\"command\":\"df -h\"}"}}]}}]}`))
+			return
+		}
+		// 第二次收到拒绝结果后直接回答
+		_, _ = w.Write([]byte(`{"model":"fake","choices":[{"message":{"content":"已取消执行"}}]}`))
+	}))
+	defer srv.Close()
+
+	cfg := opsAssistantConfig{
+		BaseURL: srv.URL, Model: "fake", TimeoutSeconds: 30,
+		MaxSteps: -1, ExecMode: opsAssistantModeApprove,
+	}
+	state := &opsAssistantLoopState{
+		cfg: cfg, operator: "tester",
+		messages: []any{map[string]any{"role": "user", "content": "查看磁盘"}},
+		traces:   []map[string]any{}, modelName: cfg.Model,
+	}
+	pending, _, truncated, err := state.run(context.Background())
+	if err != nil {
+		t.Fatalf("run 失败: %v", err)
+	}
+	if !pending || truncated {
+		t.Fatalf("审批模式应暂停等待审批: pending=%v truncated=%v", pending, truncated)
+	}
+	if len(state.pendingCalls) != 1 || state.pendingCalls[0].Command != "df -h" {
+		t.Fatalf("待审批命令解析错误: %+v", state.pendingCalls)
+	}
+	// 拒绝执行：不调用 HostShell，只把拒绝结果写回消息
+	state.handleToolCalls(state.pendingCalls, true)
+	if len(state.traces) != 1 || state.traces[0]["rejected"] != true {
+		t.Fatalf("拒绝轨迹错误: %+v", state.traces)
+	}
+	pending, reply, truncated, err := state.run(context.Background())
+	if err != nil {
+		t.Fatalf("续跑失败: %v", err)
+	}
+	if pending || truncated || reply != "已取消执行" {
+		t.Fatalf("续跑结果错误: pending=%v truncated=%v reply=%q", pending, truncated, reply)
+	}
+	if calls != 2 {
+		t.Fatalf("模型应被调用 2 次，实际 %d", calls)
+	}
+}
+
+// TestPluginPanelModulesIncludeFoxcode 验证 Foxcode 已纳入面板插件模块白名单。
+func TestPluginPanelModulesIncludeFoxcode(t *testing.T) {
+	if !pluginPanelModules["foxcode"] {
+		t.Fatal("foxcode 应出现在 pluginPanelModules 白名单中")
+	}
+	found := false
+	for _, m := range pluginPanelModuleList() {
+		if m == "foxcode" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("pluginPanelModuleList 应包含 foxcode")
+	}
+	manifest, err := validatePluginManifest(map[string]any{
+		"api_version": 1,
+		"id":          "foxcode",
+		"name":        "Foxcode",
+		"version":     "1.0.0",
+		"description": "Foxcode panel plugin",
+		"kind":        "panel",
+		"module":      "foxcode",
+	})
+	if err != nil {
+		t.Fatalf("Foxcode 面板插件清单应通过校验: %v", err)
+	}
+	if manifest["kind"] != "panel" || manifest["module"] != "foxcode" {
+		t.Fatalf("kind/module 校验结果错误: %+v", manifest)
+	}
+}
+
 // TestRunCommandInputTimeoutKillsChildren 验证超时不仅杀掉直接子进程，还会杀掉其派生的子进程，
 // 不会因为孙进程继续持有 stdout 管道而阻塞到命令自然结束。
 func TestRunCommandInputTimeoutKillsChildren(t *testing.T) {
