@@ -262,6 +262,8 @@ export const dockerApi = {
   deployComposeTemplate: (name, body) => dockerHttp.post(`/docker/compose/templates/${encodeURIComponent(name)}/deploy`, body, { timeout: 1800000 }).then(r => r.data),
   // 镜像删除
   removeImage: (id) => dockerHttp.post(`/docker/images/${id}/remove`).then(r => r.data),
+  // 标记/取消保留镜像（清理未使用镜像时跳过）
+  protectImage: (id) => dockerHttp.post(`/docker/images/${id}/protect`).then(r => r.data),
   // 镜像管理：拉取 / 打标签 / 构建
   pullImage: (name) => dockerHttp.post('/docker/images/pull', { name }).then(r => r.data),
   tagImage: (id, repo, tag = 'latest') => dockerHttp.post(`/docker/images/${id}/tag`, { repo, tag }).then(r => r.data),
@@ -272,7 +274,12 @@ export const dockerApi = {
   // 数据卷（dockervolumes 路由）
   volumes: () => dockerHttp.get('/dockervolumes').then(r => r.data),
   removeVolume: (name) => dockerHttp.post(`/dockervolumes/${encodeURIComponent(name)}/remove`).then(r => r.data),
-  volumeInspect: (name) => dockerHttp.get(`/dockervolumes/${encodeURIComponent(name)}/inspect`).then(r => r.data)
+  volumeInspect: (name) => dockerHttp.get(`/dockervolumes/${encodeURIComponent(name)}/inspect`).then(r => r.data),
+  // Docker 监视：配置与抓取记录
+  monitor: () => dockerHttp.get('/docker/monitor').then(r => r.data),
+  saveMonitor: (body) => dockerHttp.put('/docker/monitor', body).then(r => r.data),
+  monitorRecords: () => dockerHttp.get('/docker/monitor/records').then(r => r.data),
+  clearMonitorRecords: () => dockerHttp.delete('/docker/monitor/records').then(r => r.data)
 }
 
 // 容器资源与端口编辑（containeredit 路由，仅管理员）

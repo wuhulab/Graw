@@ -8,7 +8,7 @@ package main
 //     否则首个请求可能读到空用户表而被判未授权；
 //  3. SecureDataDir 收紧 data 目录权限；
 //  4. 启动各后台协程（指标采集、回收站清理、每日巡检、可用性/证书监控、
-//     防篡改、SSH 端口转发恢复、VPN 恢复）——这些协程内部自带 recover，
+//     防篡改、Docker 监视、SSH 端口转发恢复、VPN 恢复）——这些协程内部自带 recover，
 //     随进程退出统一回收，不单独做 Stop；
 //  5. 启动 HTTP 服务（默认 :8000，GRAW_ADDR 覆盖；默认无 TLS，生产应置于反代之后）；
 //  6. 收到 SIGINT/SIGTERM 后 10 秒优雅关闭，最后 FlushMetrics 落盘剩余采样。
@@ -47,6 +47,7 @@ func main() {
 	graw.StartMonitors()
 	graw.StartTamperMonitor()
 	graw.StartNodeMonitor()
+	graw.StartDockerMonitor()
 	graw.RestorePortForwards()
 	graw.RestoreVPN()
 

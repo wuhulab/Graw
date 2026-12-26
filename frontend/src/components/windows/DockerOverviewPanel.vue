@@ -55,6 +55,7 @@
           {{ pruning === t ? $t('common.loading') : $t('docker.p1.prune_' + t) }}
         </button>
       </div>
+      <div v-if="protectedCount > 0" class="keep-hint">{{ $t('docker.p1.protectedHint', { count: protectedCount }) }}</div>
       <div v-if="msg" class="msg">{{ msg }}</div>
 
       <div class="section-title">{{ $t('docker.p1.registry') }}</div>
@@ -72,14 +73,17 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { dockerApi } from '../../api'
 
+const { t } = useI18n()
 const data = ref(null)
 const loading = ref(false)
 const pruning = ref('')
 const msg = ref('')
 const pruneTargets = ['containers', 'images', 'networks', 'volumes', 'builder']
 const counts = computed(() => data.value?.counts || {})
+const protectedCount = computed(() => Number(counts.value.protected_images) || 0)
 
 function fmtList(v) {
   if (Array.isArray(v)) return v.length ? v.join(', ') : '-'
@@ -98,7 +102,11 @@ async function load() {
 }
 
 async function prune(target) {
-  if (!window.confirm(`确定清理 ${target}？该操作不可恢复。`)) return
+  let confirmText = `确定清理 ${target}？该操作不可恢复。`
+  if (target === 'images' && protectedCount.value > 0) {
+    confirmText += `\n${t('docker.p1.pruneProtectedNote', { count: protectedCount.value })}`
+  }
+  if (!window.confirm(confirmText)) return
   pruning.value = target
   msg.value = ''
   try {
@@ -129,6 +137,7 @@ onMounted(load)
 .muted { color: var(--g-text-muted); }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; }
 .clean-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.keep-hint { margin-top: 6px; font-size: 11.5px; color: #b45309; }
 .msg { margin-top: 8px; font-size: 11.5px; color: var(--g-text-muted); white-space: pre-wrap; max-height: 120px; overflow: auto; }
 .kv { display: flex; gap: 10px; font-size: 12px; margin-bottom: 4px; }
 .kv .k { width: 160px; color: var(--g-text-muted); flex-shrink: 0; }

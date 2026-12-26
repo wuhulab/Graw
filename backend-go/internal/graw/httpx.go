@@ -84,6 +84,7 @@ func NewApp() *App {
 	registerCoreRoutes(a)
 	registerDockerRoutes(a)
 	registerDockerExtraRoutes(a)
+	registerDockerMonitorRoutes(a)
 	registerFileRoutes(a)
 	registerProcessRoutes(a)
 	registerDiskRoutes(a)

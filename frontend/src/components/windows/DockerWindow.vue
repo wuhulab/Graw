@@ -30,6 +30,7 @@
       <template v-if="view === 'images'">
         <button class="btn" @click="openPull"><Download :size="13" /> 拉取镜像</button>
         <button class="btn" @click="openBuild"><Hammer :size="13" /> 构建镜像</button>
+        <span class="hint">{{ $t('docker.p1.keepHint') }}</span>
       </template>
       <span style="margin-left:8px; color:var(--g-text);" v-if="status && view === 'containers'">
         <template v-if="status.available">
@@ -47,6 +48,11 @@
       <!-- ================= 概览视图 ================= -->
       <div v-if="view === 'overview'" style="height:100%;">
         <DockerOverviewPanel :key="overviewKey" />
+      </div>
+
+      <!-- ================= Docker监视视图 ================= -->
+      <div v-else-if="view === 'monitor'" style="height:100%;">
+        <DockerMonitorPanel :key="monitorKey" />
       </div>
 
       <!-- ================= 容器视图 ================= -->
@@ -183,6 +189,7 @@
         <table class="dt">
           <thead>
             <tr>
+              <th style="width:76px;">{{ $t('docker.p1.keep') }}</th>
               <th>标签</th>
               <th>镜像 ID</th>
               <th style="width:100px;">大小</th>
@@ -191,7 +198,12 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="img in images" :key="img.id" @contextmenu.prevent="onImgContextMenu($event, img)">
+            <tr v-for="img in images" :key="(img.full_id || img.id) + '|' + img.tags.join(',')" @contextmenu.prevent="onImgContextMenu($event, img)">
+              <td style="text-align:center;">
+                <span class="keep-toggle" :class="{ kept: img.protected }" :title="$t('docker.p1.keepHint')" @click.stop="toggleProtect(img)">
+                  {{ img.protected ? $t('docker.p1.kept') : $t('docker.p1.keep') }}
+                </span>
+              </td>
               <td>{{ img.tags.length ? img.tags.join(', ') : '&lt;none&gt;' }}</td>
               <td style="font-family:monospace;font-size:11px;">{{ img.id }}</td>
               <td>{{ formatBytes(img.size) }}</td>
@@ -202,7 +214,7 @@
               </td>
             </tr>
             <tr v-if="!images.length">
-              <td colspan="5"><div class="empty">暂无镜像</div></td>
+              <td colspan="6"><div class="empty">暂无镜像</div></td>
             </tr>
           </tbody>
         </table>
@@ -298,6 +310,7 @@
       <div v-if="imgCtxMenu.show" class="context-menu" :style="{ left: imgCtxMenu.x + 'px', top: imgCtxMenu.y + 'px' }" @click.stop>
         <div class="menu-header">{{ imgCtxMenu.item?.tags?.length ? imgCtxMenu.item.tags.join(', ') : '&lt;none&gt;' }}</div>
         <div class="menu-divider"></div>
+        <div class="menu-item" @click="imgMenuToggleProtect">{{ imgCtxMenu.item?.protected ? $t('docker.p1.unkeep') : $t('docker.p1.keep') }}</div>
         <div class="menu-item" @click="imgMenuTag">打标签</div>
         <div class="menu-item" @click="imgMenuCopyId">复制镜像 ID</div>
         <div class="menu-divider"></div>
@@ -382,11 +395,13 @@
 <script setup>
 // 响应式状态、生命周期与计算属性
 import { ref, onMounted, onUnmounted, onDeactivated, computed, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 // 图标（左侧页签 + 拉取/构建按钮）
-import { Download, Hammer, Container, Layers, Database, Network, FileCode2, Settings2, LayoutDashboard, Plus } from 'lucide-vue-next'
+import { Download, Hammer, Container, Layers, Database, Network, FileCode2, Settings2, LayoutDashboard, Plus, Activity } from 'lucide-vue-next'
 import WindowTabNav from '../WindowTabNav.vue'   // 统一左侧竖排页签导航
 // P1：概览、容器创建、关联资源、编排模板
 import DockerOverviewPanel from './DockerOverviewPanel.vue'
+import DockerMonitorPanel from './DockerMonitorPanel.vue'
 import ContainerCreateDialog from './ContainerCreateDialog.vue'
 import ContainerRelatedDialog from './ContainerRelatedDialog.vue'
 import DockerComposeTools from './DockerComposeTools.vue'
@@ -400,20 +415,22 @@ import ConfirmDialog from '../ConfirmDialog.vue'
 // 子窗口事件：打开日志 / 容器内终端 / 详情 / 文件 / 配置编辑器 / 资源图表 / 容器编辑
 const emit = defineEmits(['openLogs', 'openContainerTerminal', 'openContainerDetails', 'openFiles', 'openDockerConfigEditor', 'openContainerStats', 'openContainerEdit'])
 
-// 当前视图：containers / config / compose / images / networks / volumes
+// 当前视图：overview / monitor / containers / config / compose / images / networks / volumes
 const view = ref('containers')
 const loading = ref(false)
+const { t } = useI18n()
 
-// 左侧页签：概览 / 容器 / 镜像 / 数据卷 / 网络 / 编排 / 配置
-const tabs = [
+// 左侧页签：概览 / Docker监视 / 容器 / 镜像 / 数据卷 / 网络 / 编排 / 配置
+const tabs = computed(() => [
   { key: 'overview', label: '概览', icon: LayoutDashboard },
+  { key: 'monitor', label: t('docker.monitor.title'), icon: Activity },
   { key: 'containers', label: '容器', icon: Container },
   { key: 'images', label: '镜像', icon: Layers },
   { key: 'volumes', label: '数据卷', icon: Database },
   { key: 'networks', label: '网络', icon: Network },
   { key: 'compose', label: '编排', icon: FileCode2 },
   { key: 'config', label: '配置', icon: Settings2 },
-]
+])
 
 // 切换视图：沿用原下拉的加载逻辑
 function switchView(k) {
@@ -430,6 +447,7 @@ const showCreate = ref(false)   // 新建容器弹窗
 const relatedShow = ref(false)  // 关联资源弹窗
 const relatedContainer = ref(null)
 const overviewKey = ref(0)      // 概览面板 remount key（点刷新时强制重新加载）
+const monitorKey = ref(0)       // Docker监视面板 remount key（点刷新时强制重新加载）
 const ctxMenu = ref({ show: false, x: 0, y: 0, item: null })   // 右键操作菜单（容器）
 const imgCtxMenu = ref({ show: false, x: 0, y: 0, item: null })   // 右键操作菜单（镜像）
 const noteDialog = ref({ show: false, text: '', item: null })   // 备注笔记弹窗
@@ -525,6 +543,7 @@ async function onViewChange() {
     else if (view.value === 'networks') await loadNetworks()
     else if (view.value === 'volumes') await loadVolumes()
     else if (view.value === 'overview') { overviewKey.value++ }   // 概览面板靠 key 重新挂载刷新
+    else if (view.value === 'monitor') { monitorKey.value++ }     // Docker监视面板靠 key 重新挂载刷新
     else await refreshContainers()    // 默认（containers）视图刷新容器
   } finally {
     loading.value = false
@@ -795,14 +814,35 @@ function onContextMenu(e, c) {
 }
 
 // ---------- 镜像右键菜单：调起 / 动作 ----------
-// 镜像行右键：打标签 / 复制 ID / 删除（复用现有弹窗与高危二次确认）
+// 镜像行右键：保留标记 / 打标签 / 复制 ID / 删除（复用现有弹窗与高危二次确认）
 function onImgContextMenu(e, img) {
-  // 菜单较短（约 4 项），依然做基础边界约束，避免戳出视口/底部任务栏
-  const menuH = 4 * 31 + 34 + 2 * 9 + 8
+  // 菜单较短（约 5 项），依然做基础边界约束，避免戳出视口/底部任务栏
+  const menuH = 5 * 31 + 34 + 2 * 9 + 8
   const x = Math.max(MENU_SIDE_MARGIN, Math.min(e.clientX, window.innerWidth - 180 - MENU_SIDE_MARGIN))
   const maxTop = window.innerHeight - TASKBAR_TOP_OFFSET - menuH - MENU_SIDE_MARGIN
   const y = Math.max(MENU_SIDE_MARGIN, Math.min(e.clientY, maxTop))
   imgCtxMenu.value = { show: true, x, y, item: img }
+}
+
+// 标记/取消保留镜像（清理未使用镜像时跳过）
+async function toggleProtect(img) {
+  try {
+    const r = await dockerApi.protectImage(img.full_id || img.id)   // 调用 /api/docker/images/<id>/protect
+    const key = img.full_id || img.id
+    // 同一镜像可能有多个标签行，一起更新保留状态
+    for (const item of images.value) {
+      if ((item.full_id || item.id) === key) item.protected = r.protected
+    }
+  } catch (e) {
+    alert('操作失败：' + (e.response?.data?.detail || e.message))
+  }
+}
+
+// 右键菜单：切换保留标记
+async function imgMenuToggleProtect() {
+  const img = imgCtxMenu.value.item
+  closeMenus()
+  if (img) await toggleProtect(img)
 }
 
 // 打标签：复用现有打标签弹窗（需要镜像真实 ID）
@@ -1073,6 +1113,11 @@ onDeactivated(() => {
 .mem-bar { width: 120px; height: 5px; background: var(--g-border); border-radius: 3px; margin-top: 3px; overflow: hidden; }
 .mem-fill { height: 100%; border-radius: 3px; transition: width 0.4s; }
 .star-on { color: #d97706; }
+.keep-toggle {
+  display: inline-block; cursor: pointer; user-select: none; font-size: 11px;
+  padding: 1px 7px; border: 1px solid var(--g-border); border-radius: 10px; color: var(--g-text-muted);
+}
+.keep-toggle.kept { color: #b45309; border-color: #f59e0b; background: #fffbeb; font-weight: 600; }
 .btn.sm { padding: 2px 8px; font-size: 11px; margin-right: 4px; }
 .btn.sm.danger { color: #b91c1c; }
 .btn.primary { background: var(--g-strong); color: #fff; border-color: #0a3d7a; }

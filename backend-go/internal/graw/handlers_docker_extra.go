@@ -1,6 +1,7 @@
 package graw
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -43,6 +44,12 @@ func dockerOverview() map[string]any {
 		}
 	}
 	images := dockerImages()
+	protectedIDs := map[string]bool{}
+	for _, img := range images {
+		if boolOf(img["protected"]) {
+			protectedIDs[str(img["full_id"])] = true
+		}
+	}
 	networks := dockerNetworks()
 	volumes, _ := dockerJSONLines("volume", "ls", "--format", "json")
 	compose := composeProjects()
@@ -63,8 +70,9 @@ func dockerOverview() map[string]any {
 		"status": status,
 		"counts": map[string]any{
 			"containers": len(containers), "running": running,
-			"images": len(images), "networks": len(networks),
-			"volumes": len(volumes), "compose_projects": len(compose),
+			"images": len(images), "protected_images": len(protectedIDs),
+			"networks": len(networks), "volumes": len(volumes),
+			"compose_projects": len(compose),
 		},
 		"disk":       disk,
 		"registries": cfg["private_registries"],
@@ -76,12 +84,13 @@ func dockerPrune(target string) (string, error) {
 	if !validPruneTargets[target] {
 		return "", NewHTTPError(400, "不支持的清理目标")
 	}
+	if target == "images" {
+		return dockerPruneImages()
+	}
 	args := []string{}
 	switch target {
 	case "containers":
 		args = []string{"container", "prune", "-f"}
-	case "images":
-		args = []string{"image", "prune", "-a", "-f"}
 	case "networks":
 		args = []string{"network", "prune", "-f"}
 	case "volumes":
@@ -95,6 +104,153 @@ func dockerPrune(target string) (string, error) {
 		return out, NewHTTPError(500, "清理失败: "+tailText(out, 2000))
 	}
 	return out, nil
+}
+
+// dockerPruneImages 清理未使用镜像，并跳过被标记为「保留」的镜像。
+//
+// 为什么不能直接用 `docker image prune -a -f`：docker 原生清理不支持排除指定镜像，
+// 一旦执行会把保留镜像一并删掉。因此有保留标记时改为枚举镜像逐个 `docker rmi`：
+// 跳过保留镜像与被任意容器（含已停止）引用的镜像，等价于 prune -a 的「未使用」语义。
+func dockerPruneImages() (string, error) {
+	meta := dockerMeta()
+	protected, _ := meta["protected_images"].(map[string]any)
+	if len(protected) == 0 {
+		res := dockerRun(300*time.Second, "image", "prune", "-a", "-f")
+		out := strings.TrimSpace(res.Stdout + res.Stderr)
+		if res.Code != 0 {
+			return out, NewHTTPError(500, "清理失败: "+tailText(out, 2000))
+		}
+		return out, nil
+	}
+
+	used, err := usedContainerImageIDs()
+	if err != nil {
+		// 无法确认哪些镜像正在被容器使用时不执行删除，宁可不清理也不误删。
+		return "", NewHTTPError(500, "清理已取消: "+err.Error())
+	}
+
+	items, res := dockerJSONLines("images", "--no-trunc", "--format", "{{json .}}")
+	if res.Code != 0 {
+		out := strings.TrimSpace(res.Stdout + res.Stderr)
+		return out, NewHTTPError(500, "清理失败: "+tailText(out, 2000))
+	}
+
+	type pruneImage struct {
+		fullID string
+		refs   []string
+	}
+	byID := map[string]*pruneImage{}
+	order := []string{}
+	for _, it := range items {
+		fullID := normalizeImageKey(str(it["ID"]))
+		if fullID == "" {
+			continue
+		}
+		entry := byID[fullID]
+		if entry == nil {
+			entry = &pruneImage{fullID: fullID}
+			byID[fullID] = entry
+			order = append(order, fullID)
+		}
+		repo := str(it["Repository"])
+		tag := str(it["Tag"])
+		if repo != "" && repo != "<none>" {
+			if tag == "" || tag == "<none>" {
+				tag = "latest"
+			}
+			entry.refs = append(entry.refs, repo+":"+tag)
+		}
+	}
+
+	candidates := []*pruneImage{}
+	kept := 0
+	for _, id := range order {
+		if imageProtected(protected, id) {
+			kept++
+			continue
+		}
+		if used[id] {
+			continue
+		}
+		candidates = append(candidates, byID[id])
+	}
+
+	removed, failed := 0, 0
+	lines := []string{}
+	// 父子镜像可能互相依赖：首轮失败的镜像在次轮再试一次（子镜像删掉后父镜像即可删除）。
+	for pass := 0; pass < 2 && len(candidates) > 0; pass++ {
+		remaining := []*pruneImage{}
+		for _, img := range candidates {
+			args := []string{"rmi"}
+			if len(img.refs) > 0 {
+				// 多标签镜像按全部标签一起删，避免 "referenced in multiple repositories"。
+				args = append(args, img.refs...)
+			} else {
+				args = append(args, img.fullID)
+			}
+			r := dockerRun(120*time.Second, args...)
+			out := strings.TrimSpace(r.Stdout + r.Stderr)
+			if r.Code != 0 {
+				if pass == 0 {
+					remaining = append(remaining, img)
+					continue
+				}
+				failed++
+				if out != "" {
+					lines = append(lines, "跳过 "+img.fullID+": "+tailText(out, 300))
+				}
+				continue
+			}
+			removed++
+			if out != "" {
+				lines = append(lines, out)
+			}
+		}
+		candidates = remaining
+	}
+
+	summary := fmt.Sprintf("已清理 %d 个镜像，已跳过 %d 个保留镜像", removed, kept)
+	if failed > 0 {
+		summary += fmt.Sprintf("，%d 个镜像仍被依赖或占用未删除", failed)
+	}
+	if len(lines) > 0 {
+		summary += "\n" + strings.Join(lines, "\n")
+	}
+	return summary, nil
+}
+
+// usedContainerImageIDs 返回被任意容器（含已停止）引用的镜像完整 ID 集合。
+func usedContainerImageIDs() (map[string]bool, error) {
+	used := map[string]bool{}
+	res := dockerRun(30*time.Second, "ps", "-aq", "--no-trunc")
+	if res.Code != 0 {
+		out := strings.TrimSpace(res.Stdout + res.Stderr)
+		return used, fmt.Errorf("无法列出容器: %s", tailText(out, 300))
+	}
+	ids := []string{}
+	for _, line := range strings.Split(res.Stdout, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			ids = append(ids, line)
+		}
+	}
+	for i := 0; i < len(ids); i += 200 {
+		end := i + 200
+		if end > len(ids) {
+			end = len(ids)
+		}
+		args := append([]string{"inspect", "--type", "container", "--format", "{{.Image}}"}, ids[i:end]...)
+		r := dockerRun(60*time.Second, args...)
+		if r.Code != 0 {
+			out := strings.TrimSpace(r.Stdout + r.Stderr)
+			return used, fmt.Errorf("无法读取容器镜像: %s", tailText(out, 300))
+		}
+		for _, line := range strings.Split(r.Stdout, "\n") {
+			if key := normalizeImageKey(line); key != "" {
+				used[key] = true
+			}
+		}
+	}
+	return used, nil
 }
 
 // dockerBatchAction 对一批容器执行动作；逐个返回结果，不因单个失败中断。

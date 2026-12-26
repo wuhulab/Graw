@@ -32,6 +32,7 @@
       @mousedown="startBookDrag" @click="onBookmarkClick">
       <Wrench :size="15" />
       <span class="td-bookmark-label">{{ $t('toolDock.title') }}</span>
+      <span v-if="taskDot" class="td-book-dot" :title="$t('toolDock.taskLog')"></span>
     </button>
 
     <!-- 展开态：可拖动的浮窗 -->
@@ -41,7 +42,7 @@
         <span class="td-head-title">{{ $t('toolDock.title') }}</span>
         <span class="td-head-sub">{{ $t('toolDock.tabCount', { n: tabs.length }) }}</span>
         <div class="td-head-actions" @mousedown.stop>
-          <div class="td-node-wrap">
+          <div v-if="canCreateTools" class="td-node-wrap">
             <button class="td-iconbtn" :title="$t('toolDock.newTool')" @click="toggleNodeMenu">
               <Plus :size="16" />
             </button>
@@ -71,13 +72,16 @@
         </div>
       </header>
 
-      <!-- 标签栏：图标区分终端 / 文件管理（终端图标同时用颜色表示连接状态） -->
+      <!-- 标签栏：图标区分终端 / 文件管理 / 任务执行日志（终端图标同时用颜色表示连接状态） -->
       <div v-if="tabs.length" class="td-tabs">
         <div v-for="tab in tabs" :key="tab.id" class="td-tab" :class="{ active: tab.id === activeId }"
           @click="activeId = tab.id">
-          <Folder v-if="tab.kind === 'files'" :size="13" class="td-tab-icon files" />
+          <ListChecks v-if="tab.kind === 'tasklog'" :size="13" class="td-tab-icon task" />
+          <Folder v-else-if="tab.kind === 'files'" :size="13" class="td-tab-icon files" />
           <TerminalSquare v-else :size="13" class="td-tab-icon" :class="statusOf(tab.id)" />
-          <span class="td-tab-name" :title="tab.kind === 'files' ? tab.title : statusLabel(tab.id)">{{ tab.title }}</span>
+          <span class="td-tab-name" :title="tabTitle(tab)">{{ tabTitle(tab) }}</span>
+          <!-- 任务执行日志标签：有进行中任务或未读更新时显示红点小标 -->
+          <span v-if="tab.kind === 'tasklog' && taskDot" class="td-reddot" :title="$t('toolDock.taskLog')"></span>
           <button class="td-tab-close" :title="$t('toolDock.closeTab')" @click.stop="closeTab(tab.id)">
             <X :size="11" />
           </button>
@@ -87,16 +91,17 @@
       <div class="td-body">
         <!-- 只挂载激活标签：终端切走即断开连接（后端进程与回放缓冲不受影响）；
              文件管理切走会重新挂载，目录路径存在标签里，切回自动恢复 -->
-        <ToolTerminalPane v-if="activeTab && activeTab.kind !== 'files'" :key="activeTab.id"
+        <ToolTerminalPane v-if="activeTab && activeTab.kind === 'terminal'" :key="activeTab.id"
           :sid="activeTab.id" :node-id="activeTab.node"
           @status="(s) => statusMap[activeTab.id] = s" />
-        <ToolFilesPane v-else-if="activeTab" :key="activeTab.id"
+        <ToolFilesPane v-else-if="activeTab && activeTab.kind === 'files'" :key="activeTab.id"
           :node-id="activeTab.node" :initial-path="activeTab.path || ''"
           @path-change="(p) => { if (activeTab) activeTab.path = p }" />
+        <ToolTaskLogPane v-else-if="activeTab && activeTab.kind === 'tasklog'" :key="activeTab.id" />
         <div v-else class="td-empty">
           <Wrench :size="30" />
-          <div>{{ $t('toolDock.empty') }}</div>
-          <button class="td-empty-btn" @click="toggleNodeMenu">
+          <div>{{ canCreateTools ? $t('toolDock.empty') : $t('toolDock.taskLogEmpty') }}</div>
+          <button v-if="canCreateTools" class="td-empty-btn" @click="toggleNodeMenu">
             <Plus :size="14" />{{ $t('toolDock.newTool') }}
           </button>
         </div>
@@ -106,21 +111,25 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, nextTick, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'                       // 节点名 / 标签标题跟随语言
-import { Wrench, Plus, Minus, X, Server, TerminalSquare, Folder } from 'lucide-vue-next'
+import { Wrench, Plus, Minus, X, Server, TerminalSquare, Folder, ListChecks } from 'lucide-vue-next'
 import ToolTerminalPane from './ToolTerminalPane.vue'
 import ToolFilesPane from './ToolFilesPane.vue'
+import ToolTaskLogPane from './ToolTaskLogPane.vue'
 import api from '../api'                                 // DELETE /terminal/persist 结束常驻会话
 import { auth, hasPerm, isFullAdmin } from '../store/auth'
 import { nodes, refreshNodes } from '../store/nodes'
+import { taskState, startTasksPolling, stopTasksPolling, markTaskLogSeen } from '../store/tasks'
 
 const { t } = useI18n()
 
-// 工具入口需要的模块权限：终端看 terminal，文件管理看 files（后端同样会校验）
+// 工具入口需要的模块权限：终端看 terminal，文件管理看 files，任务执行日志看 appstore（后端同样会校验）
 const canUseTerminal = computed(() => hasPerm('terminal'))
 const canUseFiles = computed(() => hasPerm('files'))
-const dockReady = computed(() => canUseTerminal.value || canUseFiles.value)
+const canUseTasks = computed(() => hasPerm('appstore'))
+const canCreateTools = computed(() => canUseTerminal.value || canUseFiles.value)
+const dockReady = computed(() => canUseTerminal.value || canUseFiles.value || canUseTasks.value)
 
 // 存储键按用户名隔离：同一浏览器换账号登录不会看到别人的终端标签
 const userKey = auth.user?.username || 'anon'
@@ -137,11 +146,13 @@ function loadTabs() {
     return list
       .filter((x) => x && typeof x.id === 'string' && typeof x.node === 'string')
       .map((x) => {
-        const kind = x.kind === 'files' ? 'files' : 'terminal'   // 老数据没有 kind：按终端处理
+        // 老数据没有 kind：按终端处理；任务执行日志标签由任务列表自动维护
+        const kind = x.kind === 'files' ? 'files' : x.kind === 'tasklog' ? 'tasklog' : 'terminal'
         const tab = { id: x.id, kind, node: x.node, title: String(x.title || '') }
         if (kind === 'files' && typeof x.path === 'string') tab.path = x.path
         return tab
       })
+      .filter((x) => x.kind !== 'tasklog' || canUseTasks.value)
       .slice(0, 30)   // 防御异常数据：最多恢复 30 个标签
   } catch (e) {
     return []
@@ -169,6 +180,18 @@ watch(activeId, (v, old) => {
 })
 
 const activeTab = computed(() => tabs.value.find((x) => x.id === activeId.value) || null)
+
+// 标签显示名：任务执行日志跟随当前语言，其余用创建时保存的标题（节点名 / 名称 N）
+function tabTitle(tab) {
+  if (tab.kind === 'tasklog') return t('toolDock.taskLog')
+  return tab.title
+}
+
+// 任务执行日志红点：有任务且（存在进行中任务 或 有未读更新）
+const taskDot = computed(() =>
+  canUseTasks.value && taskState.tasks.length > 0 &&
+  (taskState.tasks.some((x) => x.status === 'running') || taskState.unread)
+)
 
 // 状态颜色：连接成功绿色，连接中 / 重连中黄色（作用在终端图标上）
 function statusOf(id) {
@@ -377,7 +400,11 @@ function createTab(node, kind) {
 async function closeTab(id) {
   const tab = tabs.value.find((x) => x.id === id)
   if (!tab) return
-  if (tab.kind !== 'files') {
+  if (tab.kind === 'tasklog') {
+    // 任务执行日志标签由任务列表自动维护：关闭不弹确认、不请求后端，
+    // 同一批任务不再自动重建，等新任务出现或任务清空后重置
+    taskTabClosedByUser = true
+  } else if (tab.kind !== 'files') {
     if (!window.confirm(t('toolDock.closeConfirm', { name: tab.title }))) return
     // 先请求后端结束该常驻会话（远端 Agent 节点由主面板转发），再移除标签
     try {
@@ -386,6 +413,15 @@ async function closeTab(id) {
       console.warn('[tool-dock] 结束后端终端会话失败（可能已自行退出）:', e)
     }
   }
+  dropTab(id)
+}
+
+// --- 任务执行日志标签：任务中心有任务时自动打开，任务清空后自动移除 ---
+const TASK_TAB_ID = 'tasklog'
+let taskTabClosedByUser = false   // 用户手动关闭后，同一批任务不再自动重建（新任务出现时重置）
+let lastTaskIds = ''
+
+function dropTab(id) {
   const idx = tabs.value.findIndex((x) => x.id === id)
   if (idx < 0) return
   tabs.value.splice(idx, 1)
@@ -396,7 +432,43 @@ async function closeTab(id) {
   }
 }
 
+function ensureTaskTab() {
+  if (!canUseTasks.value) return
+  const list = taskState.tasks
+  const ids = list.map((x) => x.id).join(',')
+  const taskTab = tabs.value.find((x) => x.kind === 'tasklog')
+  if (!list.length) {
+    taskTabClosedByUser = false
+    lastTaskIds = ''
+    if (taskTab) dropTab(taskTab.id)
+    return
+  }
+  const firstLoad = lastTaskIds === ''
+  const newTaskArrived = !firstLoad && ids !== lastTaskIds
+  lastTaskIds = ids
+  if (taskTab) return
+  if (taskTabClosedByUser && !newTaskArrived) return
+  taskTabClosedByUser = false
+  tabs.value.push({ id: TASK_TAB_ID, kind: 'tasklog', node: 'local', title: t('toolDock.taskLog') })
+}
+
+// 任务列表变化时同步自动标签；查看任务执行日志标签时清除未读红点
+watch(() => taskState.tasks, ensureTaskTab)
+watch(canUseTasks, ensureTaskTab)
+watch([open, activeId], () => {
+  if (open.value && activeTab.value?.kind === 'tasklog') markTaskLogSeen()
+})
+watch(() => taskState.unread, (v) => {
+  if (v && open.value && activeTab.value?.kind === 'tasklog') markTaskLogSeen()
+})
+
+onMounted(() => {
+  startTasksPolling()
+  ensureTaskTab()
+})
+
 onBeforeUnmount(() => {
+  stopTasksPolling()
   document.removeEventListener('mousedown', onDocMouseDown)
   window.removeEventListener('resize', onWinResize)
   document.removeEventListener('mousemove', onDragMove)
@@ -437,6 +509,17 @@ onBeforeUnmount(() => {
   letter-spacing: 3px;
   font-size: 12px;
   font-weight: 600;
+}
+/* 收起态书签红点：有进行中任务 / 未读任务更新时提示 */
+.td-book-dot {
+  position: absolute;
+  top: 5px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e01b24;
+  box-shadow: 0 0 0 1px var(--g-surface);
 }
 
 /* ---- 浮窗（展开态）---- */
@@ -606,6 +689,15 @@ onBeforeUnmount(() => {
 .td-tab-icon.ok { color: #3fb950; }
 .td-tab-icon.warn { color: #d9a51f; }
 .td-tab-icon.files { color: var(--g-primary); }
+.td-tab-icon.task { color: #a78bfa; }
+/* 任务执行日志标签红点小标 */
+.td-reddot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e01b24;
+}
 .td-tab-name {
   max-width: 150px;
   overflow: hidden;

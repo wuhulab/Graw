@@ -25,6 +25,8 @@ var (
 	dockerBin     string
 	registryRe    = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,253}$`)
 	dockerRefRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,254}$`)
+	// 镜像 ID 归一化（去掉 sha256: 前缀）后的白名单：十六进制串，允许截断前缀。
+	imageKeyRe = regexp.MustCompile(`^[a-f0-9]{6,64}$`)
 )
 
 func dockerCLI() string {
@@ -353,15 +355,43 @@ func dockerStatRow(item map[string]any) map[string]any {
 func dockerMeta() map[string]any {
 	meta := map[string]any{}
 	if err := ReadJSON(DataPath("docker_meta.json"), &meta); err != nil {
-		return map[string]any{"starred": map[string]any{}, "notes": map[string]any{}}
+		return map[string]any{
+			"starred": map[string]any{}, "notes": map[string]any{},
+			"protected_images": map[string]any{},
+		}
 	}
-	if _, ok := meta["starred"]; !ok {
-		meta["starred"] = map[string]any{}
-	}
-	if _, ok := meta["notes"]; !ok {
-		meta["notes"] = map[string]any{}
+	for _, key := range []string{"starred", "notes", "protected_images"} {
+		if _, ok := meta[key]; !ok {
+			meta[key] = map[string]any{}
+		}
 	}
 	return meta
+}
+
+// normalizeImageKey 把镜像 ID 归一化为小写十六进制（去掉 docker 的 sha256: 前缀）。
+func normalizeImageKey(id string) string {
+	id = strings.ToLower(strings.TrimSpace(id))
+	return strings.TrimPrefix(id, "sha256:")
+}
+
+// imageKeyMatches 判断两个镜像 ID 是否指向同一镜像，支持完整 ID 与截断前缀互配。
+func imageKeyMatches(a, b string) bool {
+	a = normalizeImageKey(a)
+	b = normalizeImageKey(b)
+	if a == "" || b == "" {
+		return false
+	}
+	return a == b || strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
+}
+
+// imageProtected 判断镜像是否被标记为「保留」（清理未使用镜像时跳过）。
+func imageProtected(protected map[string]any, id string) bool {
+	for key, val := range protected {
+		if boolOf(val) && imageKeyMatches(key, id) {
+			return true
+		}
+	}
+	return false
 }
 
 func saveDockerMeta(meta map[string]any) {
@@ -583,6 +613,36 @@ func registerDockerRoutes(a *App) {
 		return WriteJSON(w, 200, composeProjects())
 	})
 	a.Post("/api/docker/compose/{name}/action", perm("docker"), composeActionHandler)
+	a.Post("/api/docker/images/{image_id}/protect", perm("docker"), func(w http.ResponseWriter, r *http.Request) error {
+		id, err := safeDockerRef(PathParam(r, "image_id"), "镜像标识")
+		if err != nil {
+			return err
+		}
+		key := normalizeImageKey(id)
+		if !imageKeyRe.MatchString(key) {
+			return NewHTTPError(400, "镜像标识非法")
+		}
+		meta := dockerMeta()
+		protected, _ := meta["protected_images"].(map[string]any)
+		if protected == nil {
+			protected = map[string]any{}
+		}
+		now := true
+		if imageProtected(protected, key) {
+			// 取消保留：把能匹配上的旧键（完整 ID 或截断前缀）一并移除。
+			for k := range protected {
+				if imageKeyMatches(k, key) {
+					delete(protected, k)
+				}
+			}
+			now = false
+		} else {
+			protected[key] = true
+		}
+		meta["protected_images"] = protected
+		saveDockerMeta(meta)
+		return WriteJSON(w, 200, map[string]any{"protected": now})
+	})
 	a.Post("/api/docker/images/{image_id}/remove", perm("docker"), func(w http.ResponseWriter, r *http.Request) error {
 		id, err := safeDockerRef(PathParam(r, "image_id"), "镜像标识")
 		if err != nil {
@@ -763,16 +823,19 @@ func safeDockerRef(ref, what string) (string, *HTTPError) {
 }
 
 func dockerImages() []map[string]any {
-	items, res := dockerJSONLines("images", "--format", "{{json .}}")
+	// --no-trunc 拿完整镜像 ID，保留标记按完整 ID 持久化；展示用 id 仍截断以保持列表紧凑。
+	items, res := dockerJSONLines("images", "--no-trunc", "--format", "{{json .}}")
 	if res.Code != 0 {
 		return []map[string]any{}
 	}
+	meta := dockerMeta()
+	protected, _ := meta["protected_images"].(map[string]any)
 	out := []map[string]any{}
 	for _, img := range items {
 		repo := str(img["Repository"])
 		tag := str(img["Tag"])
-		id := str(img["ID"])
-		id = strings.TrimPrefix(id, "sha256:")
+		rawID := str(img["ID"])
+		id := strings.TrimPrefix(rawID, "sha256:")
 		if len(id) > 19 {
 			id = id[:19]
 		}
@@ -788,7 +851,10 @@ func dockerImages() []map[string]any {
 		if created == "" {
 			created = str(img["Created"])
 		}
-		out = append(out, map[string]any{"id": id, "tags": tags, "size": size, "created": created})
+		out = append(out, map[string]any{
+			"id": id, "full_id": rawID, "tags": tags, "size": size, "created": created,
+			"protected": imageProtected(protected, rawID),
+		})
 	}
 	return out
 }
