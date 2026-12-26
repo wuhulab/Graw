@@ -391,8 +391,10 @@ onMounted(load)   // 窗口一打开就拉一次站点列表
 </script>
 
 <style scoped>
-.sites-window { padding: 10px; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
-.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.sites-window { padding: 0 10px 10px 0; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+/* SSL 页签无独立顶栏，保留内边距避免内容贴边 */
+.ssl-wrap { padding: 10px 0 0 10px; }
+.toolbar { display: flex; align-items: center; gap: 10px; margin: 0 -10px 10px 0; }
 .hint { color: var(--g-text-muted); font-size: 12px; }
 .hint.right { margin-left: auto; }
 .table-wrap { overflow: auto; max-height: 420px; border: 1px solid var(--g-border); border-radius: 8px; }

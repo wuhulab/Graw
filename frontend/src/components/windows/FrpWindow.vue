@@ -281,8 +281,8 @@ onMounted(load)
 </script>
 
 <style scoped>
-.frp-window { padding: 10px; height: 100%; box-sizing: border-box; overflow: auto; }
-.toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.frp-window { padding: 0 10px 10px 0; height: 100%; box-sizing: border-box; overflow: auto; }
+.toolbar { display: flex; align-items: center; gap: 8px; margin: 0 -10px 12px 0; flex-wrap: wrap; }
 .spacer { flex: 1; }
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
 .badge.ok { background: #d1fae5; color: #065f46; }

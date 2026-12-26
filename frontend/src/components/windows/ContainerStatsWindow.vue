@@ -161,7 +161,7 @@ onUnmounted(stop)   // 关闭窗口停止采集，避免定时器泄漏
 
 <style scoped>
 .cstats-window { padding: 10px; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; gap: 10px; }
-.toolbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.toolbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: -10px -10px 0 -10px; }
 .title { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
 .legend { display: flex; gap: 12px; font-size: 12px; }
 .legend i { display: inline-block; width: 12px; height: 4px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }

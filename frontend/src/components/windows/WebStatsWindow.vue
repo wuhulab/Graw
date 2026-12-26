@@ -447,7 +447,7 @@ onUnmounted(() => {
 
 <style scoped>
 .webstats-window { padding: 10px; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: auto; }
-.toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; justify-content: space-between; }
+.toolbar { display: flex; align-items: center; gap: 8px; margin: -10px -10px 10px -10px; flex-wrap: wrap; justify-content: space-between; }
 .toolbar-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .sel-label { font-size: 11px; color: var(--g-text-muted); }
 .sel { padding: 4px 6px; border: 1px solid var(--g-border-strong); border-radius: 6px; font-size: 12px; background: var(--g-surface); }

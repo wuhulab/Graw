@@ -12,7 +12,7 @@
       <div v-if="!tabAllowed(mode)" class="hub-body perm-denied">{{ $t('common.noModulePerm') }}</div>
 
       <!-- 防火墙视图（合并自独立的「防火墙」应用） -->
-      <div v-else-if="mode === 'firewall'" class="hub-body">
+      <div v-else-if="mode === 'firewall'" class="hub-body padded">
         <FirewallWindow @openFirewallRuleForm="emit('openFirewallRuleForm', $event)" />
       </div>
 
@@ -42,7 +42,7 @@
       </div>
 
       <!-- SSH密钥视图（合并自独立的「SSH 密钥」应用） -->
-      <div v-else-if="mode === 'sshkeys'" class="hub-body">
+      <div v-else-if="mode === 'sshkeys'" class="hub-body padded">
         <SSHKeysWindow @openSshKeyGen="emit('openSshKeyGen', $event)" @openSshKeyImport="emit('openSshKeyImport', $event)" @openSshKeyDeploy="emit('openSshKeyDeploy', $event)" />
       </div>
 
@@ -131,8 +131,10 @@ function tabAllowed(m) {
 </script>
 
 <style scoped>
-.shunx-security-window { padding: 10px; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; }
+.shunx-security-window { padding: 0; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; }
 .hub-body { flex: 1; min-height: 0; }
+/* 无内嵌二级页签的子应用：外边距由聚合窗口统一提供；带二级页签的保持贴边，避免两层导航之间出现缝隙 */
+.hub-body.padded { padding: 10px; box-sizing: border-box; }
 /* 无权限标签：标签内居中提示，不隐藏标签本身 */
 .hub-body.perm-denied {
   display: flex;

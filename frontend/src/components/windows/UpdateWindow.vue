@@ -167,7 +167,7 @@ async function loadLog() {
 
 <style scoped>
 .update-window { padding: 10px; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; gap: 10px; }
-.toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
+.toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; margin: -10px -10px 0 -10px; }
 .version-block { display: flex; flex-direction: column; gap: 6px; }
 .version-row { display: flex; align-items: center; gap: 8px; }
 .version-row .label { font-size: 12px; color: var(--g-text-muted); min-width: 52px; }

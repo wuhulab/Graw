@@ -162,7 +162,7 @@ onMounted(loadAll)
 
 <style scoped>
 .ftpusers-window { padding: 10px; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; }
-.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; justify-content: space-between; }
+.toolbar { display: flex; align-items: center; gap: 10px; margin: -10px -10px 10px -10px; flex-wrap: wrap; justify-content: space-between; }
 .global-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #dbeafe; color: #1e40af; }
 .hint { color: var(--g-text-muted); font-size: 12px; }

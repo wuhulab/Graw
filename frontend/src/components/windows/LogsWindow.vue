@@ -222,8 +222,8 @@ onMounted(refresh)   // 打开即加载日志源列表
 </script>
 
 <style scoped>
-.logs-window { padding: 10px; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; min-height: 0; }
-.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.logs-window { padding: 0 10px 10px 0; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; min-height: 0; }
+.toolbar { display: flex; align-items: center; gap: 10px; margin: 0 -10px 10px 0; }
 /* 登录日志视图容器 */
 .login-wrap { flex: 1; min-height: 0; }
 .layout { display: flex; gap: 10px; flex: 1; min-height: 0; }

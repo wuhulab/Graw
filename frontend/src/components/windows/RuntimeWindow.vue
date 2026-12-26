@@ -201,7 +201,7 @@ onUnmounted(() => clearInterval(timer))
 
 <style scoped>
 .rt-window { position: relative; display: flex; flex-direction: column; height: 100%; padding: 10px; box-sizing: border-box; }
-.toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.toolbar { display: flex; align-items: center; gap: 8px; margin: -10px -10px 10px -10px; }
 .hint { color: var(--g-text-muted); font-size: 12px; }
 .table-wrap { flex: 1; overflow: auto; border: 1px solid var(--g-border); border-radius: 8px; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }

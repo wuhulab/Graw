@@ -135,7 +135,7 @@ onMounted(load)
 
 <style scoped>
 .siteopts-window { padding: 10px; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; gap: 10px; }
-.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -10px -10px 0 -10px; }
 .hint { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--g-text); }
 .sites-list { overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; align-content: flex-start; }
 .site-card { border: 1px solid var(--g-border); border-radius: 10px; overflow: hidden; flex-shrink: 0; }

@@ -111,8 +111,8 @@ async function run() {
 </script>
 
 <style scoped>
-.healthcheck-window { padding: 10px; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; gap: 10px; }
-.toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
+.healthcheck-window { padding: 0 10px 10px 0; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; gap: 10px; }
+.toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; margin-right: -10px; }
 .toolbar-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .title { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
 .hint { color: var(--g-text-muted); font-size: 12px; }

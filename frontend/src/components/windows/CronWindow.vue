@@ -331,7 +331,7 @@ onMounted(load)   // 进入窗口即加载任务列表
 
 <style scoped>
 .cron-window { padding: 0; } /* 内嵌于「任务」聚合窗口：外边距由父容器提供 */
-.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; position: relative; }
+.toolbar { display: flex; align-items: center; gap: 10px; margin: 0 -10px 10px 0; position: relative; }
 .add-wrap { position: relative; }
 .dropdown { position: absolute; top: 100%; left: 0; margin-top: 4px; background: var(--g-surface); border: 1px solid var(--g-border); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.12); z-index: 3000; min-width: 120px; overflow: hidden; }
 .dropdown-item { padding: 8px 14px; font-size: 13px; cursor: pointer; color: var(--g-text); }

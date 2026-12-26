@@ -56,6 +56,6 @@ const tabs = computed(() => [
 </script>
 
 <style scoped>
-.tasks-hub { padding: 10px; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; min-height: 0; }
-.hub-body { flex: 1; min-height: 0; }
+.tasks-hub { padding: 0; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; min-height: 0; }
+.hub-body { flex: 1; min-height: 0; padding: 0 10px 10px 0; box-sizing: border-box; }
 </style>
