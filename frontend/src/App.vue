@@ -1045,6 +1045,9 @@ const winEvents = {
   onOpenTerminal: openTerminalAt,
   onOpenEditor: openEditor,
   onOpenMedia: openMedia,
+  // 文件管理（样式2 侧栏）快捷入口：回收站 / 网络储存走对应应用窗口
+  onOpenRecycle: () => openShortcut('recycle'),
+  onOpenNetStorage: () => openShortcut('netstorage'),
   onOpenUsers: openUsers,
   onOpenUiSettings: openUiSettings,
   onOpenLogs: openContainerLogs,

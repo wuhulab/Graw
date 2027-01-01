@@ -247,7 +247,13 @@ func filesListHandler(w http.ResponseWriter, r *http.Request) error {
 	if pathOrFileClean(sp) != "/" && HostDir(sp) != sp {
 		parent = UnhostPath(HostDir(sp))
 	}
-	return WriteJSON(w, 200, map[string]any{"path": sp, "parent": parent, "items": items})
+	// 主文件夹：供文件管理「样式2」侧栏的「主文件夹」与常用目录（文档/音乐/图片/视频/下载）定位。
+	// 取不到（环境变量缺失等）时下发空串，前端回退到根目录。
+	home := ""
+	if h, err := os.UserHomeDir(); err == nil && h != "" {
+		home = h
+	}
+	return WriteJSON(w, 200, map[string]any{"path": sp, "parent": parent, "items": items, "home": home})
 }
 
 func filesRootsHandler(w http.ResponseWriter, r *http.Request) error {

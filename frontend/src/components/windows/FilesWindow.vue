@@ -4,17 +4,23 @@
   后端模块：/api/files（list/read/write/delete/mkdir/rename/chmod/copy/compress/extract/upload/download）。
   关键状态：items（当前目录条目）、parent（上级目录）、path（当前路径）、uploadingFiles（批量上传进度）、
             contextMenu（右键菜单）、selected（多选选中集）、共享剪贴板（store/fileClipboard，跨窗口复制/粘贴）。
+  界面样式：settings.filesStyle 控制两套风格（同一份状态与操作逻辑）——
+            style1 = 原有工具栏 + 表格（默认，保持现有风格）；
+            style2 = 侧边栏 + 面包屑胶囊 + 图标网格/列表 + 大号空状态（参照 GNOME Files 风格），
+                     通过 window 内样式切换胶囊或侧栏底部切换，偏好存 localStorage。
   打开方式：桌面「文件」卡片；双击图片/视频走 MediaWindow，文本文件走 EditorWindow，右键可开终端。
   快捷键：Ctrl+C 复制选中 / Ctrl+V 粘贴到当前目录 / Delete 删除选中（类 Windows）。
   下载必须带 Bearer 头（window.open 无法携带），故用 fetch+blob 触发下载（见 download）。
 -->
 <template>
-  <div style="display:flex; flex-direction:column; height:100%;" @click="onRootClick"
+  <div class="files-root" :class="{ 'is-style2': isStyle2 }" @click="onRootClick"
     @dragover.prevent="onDragOver"
     @dragenter.prevent="onDragOver"
     @dragleave.prevent="onDragLeave"
     @drop.prevent="onDrop"
     @contextmenu.prevent="onBlankContextMenu">
+    <!-- ========== 样式1：原有工具栏 + 表格（保持现有风格） ========== -->
+    <template v-if="!isStyle2">
     <div class="toolbar">
       <button class="btn" @click="goUp" :disabled="!parent"><ArrowUp :size="14" /> {{ $t('files.parent') }}</button>
       <button class="btn" @click="refresh">{{ $t('files.refresh') }}</button>
@@ -37,12 +43,10 @@
         <Clipboard :size="13" /> {{ $t('files.clipboardHas', { n: fileClipboard.items.length }) }}
         <span class="clip-clear" @click="clearClipboard">&times;</span>
       </span>
-    </div>
-    <!-- 拖拽上传提示遮罩 -->
-    <div v-if="dragOver" class="drag-overlay">
-      <div class="drag-inner">
-        <Upload :size="48" />
-        <div class="drag-text">{{ $t('files.dropUpload', { path }) }}</div>
+      <!-- 样式切换：样式1（现有风格）/ 样式2（参照 GNOME Files 风格） -->
+      <div class="style-switch" @click.stop>
+        <button :class="{ active: !isStyle2 }" @click="settings.filesStyle = 'style1'">{{ $t('files.s2.style1') }}</button>
+        <button :class="{ active: isStyle2 }" @click="settings.filesStyle = 'style2'">{{ $t('files.s2.style2') }}</button>
       </div>
     </div>
     <!-- 批量上传进度条 -->
@@ -76,6 +80,159 @@
           </tr>
         </tbody>
       </table>
+    </div>
+    </template>
+
+    <!-- ========== 样式2：GNOME Files 风格（侧边栏 + 面包屑 + 图标网格/空状态） ========== -->
+    <template v-else>
+      <div class="f2-shell">
+        <!-- 左侧栏：主文件夹 / 最近 / 收藏 / 网络 / 回收站 + 常用目录 -->
+        <aside v-if="!f2SideCollapsed" class="f2-side">
+          <div class="f2-side-head">
+            <span class="f2-side-title">{{ $t('files.s2.appTitle') }}</span>
+            <div class="f2-side-head-actions">
+              <button class="f2-iconbtn" :title="$t('files.s2.search')" @click.stop="toggleSearch"><Search :size="17" /></button>
+              <button class="f2-iconbtn" :title="$t('files.s2.toggleSidebar')" @click.stop="f2SideCollapsed = true"><Menu :size="17" /></button>
+            </div>
+          </div>
+          <nav class="f2-nav">
+            <button class="f2-nav-item" :class="{ active: activeNav === 'home' }" @click.stop="goHome">
+              <Home :size="16" /><span>{{ $t('files.s2.home') }}</span>
+            </button>
+            <button class="f2-nav-item" :class="{ active: activeNav === 'recent' }" @click.stop="goRecent">
+              <Clock :size="16" /><span>{{ $t('files.s2.recent') }}</span>
+            </button>
+            <button class="f2-nav-item" @click.stop="menuOpenFavorites">
+              <Star :size="16" /><span>{{ $t('files.p1.favorites') }}</span>
+            </button>
+            <button class="f2-nav-item" @click.stop="emit('openNetStorage')">
+              <Network :size="16" /><span>{{ $t('files.s2.network') }}</span>
+            </button>
+            <button class="f2-nav-item" @click.stop="emit('openRecycle')">
+              <Trash2 :size="16" /><span>{{ $t('files.s2.trash') }}</span>
+            </button>
+            <div class="f2-nav-sep"></div>
+            <button v-for="q in quickList" :key="q.key" class="f2-nav-item" :class="{ active: activeNav === q.key }" @click.stop="goQuick(q.key)">
+              <component :is="q.icon" :size="16" /><span>{{ $t(q.label) }}</span>
+            </button>
+          </nav>
+          <div class="f2-side-foot">
+            <div class="f2-style-switch" @click.stop>
+              <button :class="{ active: !isStyle2 }" @click="settings.filesStyle = 'style1'">{{ $t('files.s2.style1') }}</button>
+              <button :class="{ active: isStyle2 }" @click="settings.filesStyle = 'style2'">{{ $t('files.s2.style2') }}</button>
+            </div>
+          </div>
+        </aside>
+        <div class="f2-main">
+          <!-- 顶栏：后退 / 前进 + 面包屑胶囊 + 右侧操作 -->
+          <header class="f2-topbar">
+            <button v-if="f2SideCollapsed" class="f2-iconbtn" :title="$t('files.s2.toggleSidebar')" @click.stop="f2SideCollapsed = false"><Menu :size="18" /></button>
+            <button class="f2-iconbtn" :disabled="navIdx <= 0" @click.stop="goBack"><ChevronLeft :size="18" /></button>
+            <button class="f2-iconbtn" :disabled="navIdx >= navStack.length - 1" @click.stop="goForward"><ChevronRight :size="18" /></button>
+            <!-- 搜索框（点击侧栏放大镜后替换面包屑） -->
+            <div v-if="f2SearchOpen" class="f2-searchpill">
+              <Search :size="15" />
+              <input ref="f2SearchInput" v-model="f2Search" :placeholder="$t('files.s2.searchPlaceholder')" @keydown.esc.stop="closeSearch" />
+              <button class="f2-iconbtn tiny" @click.stop="closeSearch"><X :size="14" /></button>
+            </div>
+            <!-- 面包屑路径胶囊 -->
+            <div v-else class="f2-crumb">
+              <button class="f2-crumb-home" :title="$t('files.s2.home')" @click.stop="goHome"><Home :size="15" /></button>
+              <template v-for="(c, i) in f2Crumbs" :key="i">
+                <span v-if="i > 0" class="f2-crumb-sep">/</span>
+                <button class="f2-crumb-seg" :class="{ current: i === f2Crumbs.length - 1 }" :disabled="c.path == null" @click.stop="c.path != null && load(c.path)">{{ c.label }}</button>
+              </template>
+            </div>
+            <div class="f2-top-actions">
+              <div class="f2-menu-wrap">
+                <button class="f2-iconbtn" :title="$t('files.s2.more')" @click.stop="toggleMoreMenu"><MoreVertical :size="17" /></button>
+                <div v-if="f2MoreOpen" class="f2-dropdown right">
+                  <div class="f2-menu-item" @click.stop="createFile"><FileText :size="14" /> {{ $t('files.newFile') }}</div>
+                  <label class="f2-menu-item" @click.stop>
+                    <input type="file" style="display:none;" @change="onUpload" />
+                    <Upload :size="14" /> {{ $t('files.upload') }}
+                  </label>
+                  <div class="f2-menu-item" @click.stop="menuRefresh"><RefreshCw :size="14" /> {{ $t('files.refresh') }}</div>
+                  <div class="f2-menu-item" @click.stop="menuOpenFavorites"><Star :size="14" /> {{ $t('files.p1.favorites') }}</div>
+                  <div class="f2-menu-item" @click.stop="menuOpenTransfers"><ArrowDownUp :size="14" /> {{ $t('files.p1.transfers') }}</div>
+                  <div class="f2-menu-item" @click.stop="menuOpenTerminal"><Terminal :size="14" /> {{ $t('files.openTerminal') }}</div>
+                </div>
+              </div>
+              <button class="f2-iconbtn" :title="$t('files.newFolder')" @click.stop="createFolder"><FolderPlus :size="17" /></button>
+              <button class="f2-iconbtn" :title="$t('files.s2.viewToggle')" @click.stop="toggleView">
+                <component :is="f2View === 'grid' ? List : LayoutGrid" :size="17" />
+              </button>
+              <div class="f2-menu-wrap">
+                <button class="f2-iconbtn" :title="$t('files.s2.sort')" @click.stop="toggleSortMenu"><ChevronDown :size="17" /></button>
+                <div v-if="f2SortOpen" class="f2-dropdown right">
+                  <div class="f2-menu-item" :class="{ active: f2Sort === 'name' }" @click.stop="setSort('name')">{{ $t('files.s2.sortName') }}</div>
+                  <div class="f2-menu-item" :class="{ active: f2Sort === 'size' }" @click.stop="setSort('size')">{{ $t('files.s2.sortSize') }}</div>
+                  <div class="f2-menu-item" :class="{ active: f2Sort === 'modified' }" @click.stop="setSort('modified')">{{ $t('files.s2.sortModified') }}</div>
+                </div>
+              </div>
+            </div>
+          </header>
+          <!-- 批量上传进度条（样式2） -->
+          <div v-if="uploadingFiles.length > 0" class="upload-progress f2-upload">
+            <span>{{ $t('files.uploading', { current: uploadIdx + 1, total: uploadingFiles.length }) }}</span>
+            <div class="progress-bar"><div class="progress-fill" :style="{ width: ((uploadIdx / uploadingFiles.length) * 100) + '%' }"></div></div>
+          </div>
+          <div class="f2-body" @scroll="closeMenus">
+            <!-- 最近访问 -->
+            <template v-if="recentView">
+              <div class="f2-section-title">{{ $t('files.s2.recent') }}</div>
+              <div v-if="!f2Recent.length" class="f2-empty small">
+                <Clock :size="64" :stroke-width="1.3" class="f2-empty-icon" />
+                <div class="f2-empty-text">{{ $t('files.s2.noRecent') }}</div>
+              </div>
+              <div v-else class="f2-recent-list">
+                <button v-for="p in f2Recent" :key="p" class="f2-recent-item" @click.stop="load(p)">
+                  <Clock :size="15" /><span class="f2-recent-path">{{ p }}</span>
+                </button>
+              </div>
+            </template>
+            <!-- 空状态：大号文件夹图标 + 「文件夹为空」 -->
+            <div v-else-if="!f2Items.length" class="f2-empty">
+              <Folder :size="120" :stroke-width="1.2" class="f2-empty-icon" />
+              <div class="f2-empty-text">{{ f2Searching ? $t('files.s2.noMatch') : $t('files.s2.emptyFolder') }}</div>
+            </div>
+            <!-- 图标网格视图 -->
+            <div v-else-if="f2View === 'grid'" class="f2-grid">
+              <div v-for="it in f2Items" :key="it.path" class="f2-item" :class="{ selected: isSelected(it.path) }"
+                @click.stop="onF2ItemClick(it, $event)"
+                @dblclick="openItem(it)"
+                @contextmenu.prevent.stop="onContextMenu($event, it)">
+                <component :is="itemIcon(it)" :size="46" :stroke-width="1.3" class="f2-item-icon" />
+                <span class="f2-item-name" :title="it.name">{{ it.name }}</span>
+              </div>
+            </div>
+            <!-- 列表视图 -->
+            <div v-else class="f2-list">
+              <div class="f2-list-head">
+                <span class="col-name">{{ $t('files.name') }}</span>
+                <span class="col-size">{{ $t('files.size') }}</span>
+                <span class="col-mod">{{ $t('files.modified') }}</span>
+              </div>
+              <div v-for="it in f2Items" :key="it.path" class="f2-row" :class="{ selected: isSelected(it.path) }"
+                @click.stop="onF2ItemClick(it, $event)"
+                @dblclick="openItem(it)"
+                @contextmenu.prevent.stop="onContextMenu($event, it)">
+                <span class="col-name"><component :is="itemIcon(it)" :size="16" /><span class="f2-row-name" :title="it.name">{{ it.name }}</span></span>
+                <span class="col-size">{{ it.is_dir ? '-' : formatBytes(it.size) }}</span>
+                <span class="col-mod">{{ it.modified ? formatTime(it.modified) : '-' }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- 拖拽上传提示遮罩（两种样式共用） -->
+    <div v-if="dragOver" class="drag-overlay">
+      <div class="drag-inner">
+        <Upload :size="48" />
+        <div class="drag-text">{{ $t('files.dropUpload', { path }) }}</div>
+      </div>
     </div>
     <!-- 右键菜单：行条目时展示条目操作；空白处展示目录操作 -->
     <Teleport to="body">
@@ -200,7 +357,7 @@
 
 <script setup>
 // 响应式状态与生命周期钩子
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 // 国际化
 import { useI18n } from 'vue-i18n'
 // 文件管理 API 与字节格式化工具
@@ -211,8 +368,15 @@ import { getApiErrorMessage } from '../../utils/apiErrors'
 import { auth } from '../../store/auth'
 // 共享剪贴板 store：复制/粘贴跨文件管理窗口生效（类 Windows）
 import { fileClipboard, setClipboard, clearClipboard } from '../../store/fileClipboard'
-// 图标（返回上级 / 目录 / 文本 / 图片 / 视频 / 上传 / 剪贴板）
-import { ArrowUp, Folder, FileText, Image as ImageIcon, Film, Upload, Clipboard, Star, ArrowDownUp } from 'lucide-vue-next'
+// 本机偏好：文件管理窗口样式（style1=现有风格 / style2=GNOME Files 风格）
+import { settings } from '../../store/settings'
+// 图标（样式1：返回上级 / 目录 / 文本 / 图片 / 视频 / 上传 / 剪贴板；
+//       样式2：侧栏导航 / 面包屑 / 视图与排序菜单图标）
+import {
+  ArrowUp, Folder, FileText, Image as ImageIcon, Film, Upload, Clipboard, Star, ArrowDownUp,
+  Home, Clock, Network, Trash2, Music, Download, Search, Menu, ChevronLeft, ChevronRight,
+  MoreVertical, FolderPlus, LayoutGrid, List, ChevronDown, X, RefreshCw, Terminal,
+} from 'lucide-vue-next'
 
 const { t } = useI18n()
 const items = ref([])            // 当前目录条目列表
@@ -239,25 +403,252 @@ const moveDialog = ref({ show: false, src: '', dst: '' })
 const hashDialog = ref({ show: false, path: '', algo: 'sha256', result: '', busy: false, err: '' })
 const noteDialog = ref({ show: false, path: '', note: '', busy: false })
 
-// 子窗口事件：打开终端 / 编辑器 / 媒体预览（由父窗口接收创建）
-const emit = defineEmits(['openTerminal', 'openEditor', 'openMedia'])
+// 子窗口事件：打开终端 / 编辑器 / 媒体预览 / 回收站 / 网络储存（由父窗口接收创建）
+const emit = defineEmits(['openTerminal', 'openEditor', 'openMedia', 'openRecycle', 'openNetStorage'])
 // 父窗口传入的初始目录路径（如 Docker「进入安装目录」）；命名为 initialPath
 // 以避免与内部状态 path 在模板命名空间冲突（vue/no-dupe-keys）
 const props = defineProps({ initialPath: String })
 
-// --- 动作：加载指定目录的文件列表 ---
-async function load(p) {
+// ---------- 样式切换与样式2（GNOME Files 风格）状态 ----------
+const isStyle2 = computed(() => settings.filesStyle === 'style2')   // 当前是否样式2
+const homeDir = ref('')            // 当前节点主文件夹（由 /api/files/list 的 home 字段下发）
+const recentView = ref(false)      // 样式2 侧栏「最近」视图
+const f2SideCollapsed = ref(false) // 样式2 侧栏折叠
+const f2SearchOpen = ref(false)    // 样式2 搜索框显隐
+const f2Search = ref('')           // 样式2 搜索关键字（仅过滤当前列表）
+const f2SearchInput = ref(null)    // 搜索框 DOM（打开时自动聚焦）
+const f2View = ref('grid')         // 样式2 视图：grid=图标网格 / list=列表
+const f2Sort = ref('name')         // 样式2 排序：name / size / modified
+const f2MoreOpen = ref(false)      // 样式2 「更多」菜单
+const f2SortOpen = ref(false)      // 样式2 排序菜单
+const navStack = ref([])           // 样式2 后退/前进历史栈（目录路径）
+const navIdx = ref(-1)             // 当前所在历史下标
+const RECENT_KEY = 'graw_files_recent'   // 最近访问目录（仅本机 localStorage 记录）
+const recentDirs = ref(readRecentDirs())
+// 侧栏底部常用目录：映射到主文件夹下的标准子目录（与 GNOME Files 对应）
+const quickList = [
+  { key: 'docs', sub: 'Documents', label: 'files.s2.docs', icon: FileText },
+  { key: 'music', sub: 'Music', label: 'files.s2.music', icon: Music },
+  { key: 'pictures', sub: 'Pictures', label: 'files.s2.pictures', icon: ImageIcon },
+  { key: 'videos', sub: 'Videos', label: 'files.s2.videos', icon: Film },
+  { key: 'downloads', sub: 'Downloads', label: 'files.s2.downloads', icon: Download },
+]
+
+// 读取本机记录的最近访问目录（缓存损坏时回退空数组）
+function readRecentDirs() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]')
+    return Array.isArray(arr) ? arr.filter(x => typeof x === 'string').slice(0, 12) : []
+  } catch {
+    return []
+  }
+}
+
+// 记录最近访问目录：去重后置顶，最多保留 12 条
+function rememberRecentDir(p) {
+  if (!p) return
+  const next = [p, ...recentDirs.value.filter(x => x !== p)].slice(0, 12)
+  recentDirs.value = next
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)) } catch { /* 隐私模式写入失败可忽略 */ }
+}
+
+// 路径归一化：统一分隔符并去掉末尾多余分隔符（用于比较 / 面包屑）
+function normPath(p) {
+  const s = String(p || '').replace(/\\/g, '/').replace(/\/+$/, '')
+  return s || '/'
+}
+
+// 拼接路径：沿用 base 的分隔符风格（POSIX / Windows 均适用）
+function joinBase(base, name) {
+  const b = String(base || '')
+  const sep = b.includes('\\') ? '\\' : '/'
+  return b.replace(/[\\/]+$/, '') + sep + name
+}
+
+// 条目图标：目录 / 图片 / 视频 / 普通文本文件
+function itemIcon(it) {
+  return it.is_dir ? Folder : (isImage(it.name) ? ImageIcon : (isVideo(it.name) ? Film : FileText))
+}
+
+// 样式2 搜索是否生效（决定空状态文案是「没有匹配项」还是「文件夹为空」）
+const f2Searching = computed(() => f2SearchOpen.value && f2Search.value.trim().length > 0)
+
+// 样式2 过滤 + 排序后的条目（目录始终排在文件前）
+const f2Items = computed(() => {
+  const q = f2Searching.value ? f2Search.value.trim().toLowerCase() : ''
+  let arr = items.value.slice()
+  if (q) arr = arr.filter(it => String(it.name).toLowerCase().includes(q))
+  arr.sort((a, b) => {
+    if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1
+    if (f2Sort.value === 'size') return (a.size || 0) - (b.size || 0)
+    if (f2Sort.value === 'modified') return (b.modified || 0) - (a.modified || 0)
+    return String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase())
+  })
+  return arr
+})
+
+// 样式2 「最近」列表（按搜索关键字过滤）
+const f2Recent = computed(() => {
+  const q = f2Searching.value ? f2Search.value.trim().toLowerCase() : ''
+  return q ? recentDirs.value.filter(p => p.toLowerCase().includes(q)) : recentDirs.value
+})
+
+// 样式2 面包屑：主文件夹下显示「主文件夹 / …」，其余从根 / 盘符开始
+const f2Crumbs = computed(() => {
+  if (recentView.value) return [{ label: t('files.s2.recent'), path: null }]
+  const raw = path.value || '/'
+  const isWin = raw.includes('\\')
+  const sep = isWin ? '\\' : '/'
+  const pNorm = normPath(raw)
+  const home = homeDir.value || ''
+  const homeNorm = home ? normPath(home) : ''
+  const crumbs = []
+  if (homeNorm && homeNorm !== '/' && (pNorm === homeNorm || pNorm.startsWith(homeNorm + '/'))) {
+    crumbs.push({ label: t('files.s2.home'), path: home })
+    let cur = home.replace(/[\\/]+$/, '')
+    for (const seg of pNorm.slice(homeNorm.length).split('/').filter(Boolean)) {
+      cur = cur + sep + seg
+      crumbs.push({ label: seg, path: cur })
+    }
+    return crumbs
+  }
+  if (!isWin) {
+    crumbs.push({ label: '/', path: '/' })
+    let cur = ''
+    for (const seg of pNorm.split('/').filter(Boolean)) {
+      cur = cur + '/' + seg
+      crumbs.push({ label: seg, path: cur })
+    }
+    return crumbs
+  }
+  // Windows 盘符路径：首段为盘符（如 C:）
+  const parts = pNorm.split('/').filter(Boolean)
+  let cur = parts[0] || ''
+  crumbs.push({ label: cur || '\\', path: cur ? cur + '\\' : '\\' })
+  for (let i = 1; i < parts.length; i++) {
+    cur = cur + '\\' + parts[i]
+    crumbs.push({ label: parts[i], path: cur })
+  }
+  return crumbs
+})
+
+// 样式2 侧栏高亮项：主文件夹 / 最近 / 五个常用目录
+const activeNav = computed(() => {
+  if (recentView.value) return 'recent'
+  const p = normPath(path.value)
+  const home = homeDir.value || ''
+  if (home && p === normPath(home)) return 'home'
+  if (home) {
+    for (const q of quickList) {
+      if (p === normPath(joinBase(home, q.sub))) return q.key
+    }
+  }
+  return ''
+})
+
+// 历史栈：记录成功进入的目录，供样式2 顶栏后退/前进使用
+function pushHistory(p) {
+  if (navIdx.value >= 0 && navStack.value[navIdx.value] === p) return
+  navStack.value = navStack.value.slice(0, navIdx.value + 1)
+  navStack.value.push(p)
+  navIdx.value = navStack.value.length - 1
+}
+function goBack() {
+  if (navIdx.value <= 0) return
+  navIdx.value -= 1
+  load(navStack.value[navIdx.value], { history: false })
+}
+function goForward() {
+  if (navIdx.value >= navStack.value.length - 1) return
+  navIdx.value += 1
+  load(navStack.value[navIdx.value], { history: false })
+}
+
+// 侧栏导航：主文件夹 / 最近 / 常用目录
+function goHome() {
+  recentView.value = false
+  load(homeDir.value || '')
+}
+function goRecent() {
+  recentView.value = true
+  selected.value = []
+  anchorIdx.value = -1
+  closeMenus()
+}
+async function goQuick(k) {
+  const q = quickList.find(x => x.key === k)
+  if (!q) return
+  const base = homeDir.value || (String(path.value || '').includes('\\') ? '' : '/')
+  const target = joinBase(base, q.sub)
+  const ok = await load(target, { silent: true })
+  if (!ok) alert(t('files.s2.dirMissing', { path: target }))
+}
+
+// 样式2 顶栏操作：搜索 / 更多菜单 / 视图切换 / 排序
+function toggleSearch() {
+  f2SearchOpen.value = !f2SearchOpen.value
+  if (f2SearchOpen.value) nextTick(() => f2SearchInput.value?.focus())
+  else f2Search.value = ''
+}
+function closeSearch() {
+  f2SearchOpen.value = false
+  f2Search.value = ''
+}
+function toggleMoreMenu() {
+  f2MoreOpen.value = !f2MoreOpen.value
+  f2SortOpen.value = false
+}
+function toggleSortMenu() {
+  f2SortOpen.value = !f2SortOpen.value
+  f2MoreOpen.value = false
+}
+function setSort(k) {
+  f2Sort.value = k
+  f2SortOpen.value = false
+}
+function toggleView() {
+  f2View.value = f2View.value === 'grid' ? 'list' : 'grid'
+  closeMenus()
+}
+function menuRefresh() {
+  closeMenus()
+  refresh()
+}
+function menuOpenFavorites() {
+  closeMenus()
+  openFavorites()
+}
+function menuOpenTransfers() {
+  closeMenus()
+  openTransfers()
+}
+
+// 样式2 条目单击：先关菜单再走通用选中逻辑（支持 Ctrl/Shift 多选）
+function onF2ItemClick(it, e) {
+  closeMenus()
+  selectItem(it, items.value.indexOf(it), e)
+}
+
+// --- 动作：加载指定目录的文件列表（opts.silent 不弹错、opts.history=false 不写历史） ---
+async function load(p, opts = {}) {
   try {
     const r = await filesApi.list(p)   // 调用 /api/files/list
     items.value = r.items
     parent.value = r.parent
     path.value = r.path
     pathInput.value = r.path
+    // 后端下发的主文件夹（旧版子节点无该字段时保持空，界面回退根目录）
+    if (typeof r.home === 'string') homeDir.value = r.home
+    recentView.value = false
     // 目录切换后旧选中项已不在列表中，清空选中态与范围锚点
     selected.value = []
     anchorIdx.value = -1
+    rememberRecentDir(r.path)
+    if (opts.history !== false) pushHistory(r.path)
+    return true
   } catch (e) {
-    alert(t('files.accessFailed', { error: getApiErrorMessage(e, t) }))
+    if (!opts.silent) alert(t('files.accessFailed', { error: getApiErrorMessage(e, t) }))
+    return false
   }
 }
 
@@ -432,6 +823,8 @@ function formatTime(t) {
 function closeMenus() {
   newMenuOpen.value = false
   contextMenu.value.show = false
+  f2MoreOpen.value = false
+  f2SortOpen.value = false
 }
 
 // 菜单打开后按实际尺寸把位置限制在视口内，避免窗口拖出屏幕边缘后
@@ -481,8 +874,8 @@ function contextSelection() {
 
 // 空白处右键：item 置 null 以渲染目录级菜单（粘贴 / 新建 / 刷新 / 终端）
 function onBlankContextMenu(e) {
-  // 仅当点击发生在表格区域外的空白处才弹目录级菜单；防与行菜单冲突
-  if (e.target.closest('tr')) return
+  // 仅当点击发生在条目行/样式2 侧栏与顶栏之外的空白处才弹目录级菜单；防与行菜单冲突
+  if (e.target.closest('tr') || e.target.closest('.f2-side') || e.target.closest('.f2-topbar')) return
   contextMenu.value = { show: true, x: e.clientX, y: e.clientY, item: null }
   nextTick(clampMenuPos)
 }
@@ -753,6 +1146,7 @@ async function saveNote() {
 async function onUpload(e) {
   const file = e.target.files[0]
   if (!file) return
+  closeMenus()
   try {
     const fd = new FormData()
     fd.append('path', path.value)
@@ -860,9 +1254,10 @@ function onKeyDown(e) {
   const tag = (e.target && e.target.tagName) || ''
   // 输入框中不拦截快捷键（用户可能正在编辑路径/文件名）
   if (['INPUT', 'TEXTAREA'].includes(tag)) return
-  // Escape：关闭右键/新建菜单（挂久后若菜单残留，按 Esc 也能关掉）
+  // Escape：关闭右键/新建菜单（挂久后若菜单残留，按 Esc 也能关掉），同时退出样式2 搜索
   if (e.key === 'Escape') {
     closeMenus()
+    if (f2SearchOpen.value) closeSearch()
     return
   }
   const mod = e.ctrlKey || e.metaKey
@@ -888,7 +1283,9 @@ function onKeyDown(e) {
 // 窗口内任意点击：关闭菜单；点击非表格空白/非工具栏区域时清空选中（Windows 习惯）
 function onRootClick(e) {
   closeMenus()
-  if (e.target.closest('tr') || e.target.closest('.toolbar')) return
+  if (e.target.closest('tr') || e.target.closest('.toolbar')
+    || e.target.closest('.f2-side') || e.target.closest('.f2-topbar')
+    || e.target.closest('.f2-item') || e.target.closest('.f2-row') || e.target.closest('.f2-recent-item')) return
   selected.value = []
   anchorIdx.value = -1
 }
@@ -969,4 +1366,110 @@ tr.selected td { background: rgba(10, 132, 255, 0.10); }
 .file-table th, .file-table td { border-bottom: 1px solid var(--g-border); padding: 5px 6px; text-align: left; }
 .file-table th { color: var(--g-text-muted); font-weight: 600; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+/* 根容器：替代原内联布局，两种样式共用；position:relative 让拖拽遮罩贴合窗口 */
+.files-root { display: flex; flex-direction: column; height: 100%; position: relative; }
+
+/* ---- 样式切换胶囊（样式1 工具栏右侧 / 样式2 侧栏底部共用） ---- */
+.style-switch { display: inline-flex; align-items: center; gap: 2px; padding: 2px; margin-left: auto; border-radius: 999px; background: var(--g-surface-hover); flex-shrink: 0; }
+.style-switch button { border: none; background: transparent; color: var(--g-text-muted); font-size: 11px; padding: 3px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.style-switch button.active { background: var(--g-surface); color: var(--g-text); font-weight: 600; }
+
+/* ============================================================
+   样式2：GNOME Files 风格（参照图片）
+   结构：浅灰侧边栏（分组导航 + 底部样式切换） + 右侧主区
+        （顶栏：后退/前进 + 圆角面包屑胶囊 + 操作图标；内容区：图标网格/列表/空状态）
+   配色全部走 theme.css 的 --g-* 令牌，浅色 / 暗色主题自动适配。
+   ============================================================ */
+.f2-shell { flex: 1; min-height: 0; display: flex; background: var(--g-surface); color: var(--g-text); }
+
+/* 左侧栏 */
+.f2-side { width: 186px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--g-surface-soft); border-right: 1px solid var(--g-border-soft); padding: 6px 0 8px; overflow: hidden; }
+.f2-side-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 8px 8px 14px; flex-shrink: 0; }
+.f2-side-title { font-size: 14px; font-weight: 700; color: var(--g-text); }
+.f2-side-head-actions { display: flex; align-items: center; gap: 2px; }
+.f2-nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; padding: 0 6px; }
+.f2-nav-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: none; background: transparent; border-radius: 8px; font-size: 13px; color: var(--g-text); cursor: pointer; text-align: left; white-space: nowrap; }
+.f2-nav-item:hover { background: var(--g-hover); }
+.f2-nav-item.active { background: var(--g-active); font-weight: 600; }
+.f2-nav-item svg { flex-shrink: 0; }
+.f2-nav-sep { height: 1px; background: var(--g-border); margin: 6px 8px; flex-shrink: 0; }
+.f2-side-foot { padding: 8px 10px 0; margin-top: 6px; border-top: 1px solid var(--g-border-soft); flex-shrink: 0; }
+.f2-style-switch { display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--g-surface-hover); }
+.f2-style-switch button { flex: 1; border: none; background: transparent; color: var(--g-text-muted); font-size: 11px; padding: 4px 0; border-radius: 999px; cursor: pointer; }
+.f2-style-switch button.active { background: var(--g-surface); color: var(--g-text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+
+/* 右侧主区 */
+.f2-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--g-surface); }
+.f2-topbar { display: flex; align-items: center; gap: 6px; padding: 10px 12px; flex-shrink: 0; }
+.f2-iconbtn { width: 30px; height: 30px; padding: 0; border: none; background: transparent; border-radius: 8px; color: var(--g-text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+.f2-iconbtn:hover:not(:disabled) { background: var(--g-hover); }
+.f2-iconbtn:disabled { opacity: 0.35; cursor: default; }
+.f2-iconbtn.tiny { width: 22px; height: 22px; border-radius: 6px; }
+
+/* 面包屑胶囊 */
+.f2-crumb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 10px; background: var(--g-surface-soft); border-radius: 8px; overflow: hidden; }
+.f2-crumb-home { width: 24px; height: 24px; padding: 0; border: none; background: transparent; color: var(--g-text); display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; flex-shrink: 0; }
+.f2-crumb-home:hover { background: var(--g-hover); }
+.f2-crumb-sep { margin: 0 2px; font-size: 12px; color: var(--g-text-faint); flex-shrink: 0; }
+.f2-crumb-seg { border: none; background: transparent; color: var(--g-text); font-size: 13px; padding: 2px 4px; border-radius: 5px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+.f2-crumb-seg:hover:not(:disabled) { background: var(--g-hover); }
+.f2-crumb-seg:disabled { cursor: default; }
+.f2-crumb-seg.current { font-weight: 600; }
+
+/* 搜索框（替换面包屑胶囊） */
+.f2-searchpill { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 6px 0 10px; background: var(--g-surface-soft); border-radius: 8px; color: var(--g-text-muted); }
+.f2-searchpill input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--g-text); font-size: 13px; padding: 0; }
+.f2-searchpill input::placeholder { color: var(--g-text-faint); }
+
+/* 顶栏右侧操作与下拉菜单 */
+.f2-top-actions { display: flex; align-items: center; gap: 2px; margin-left: auto; flex-shrink: 0; }
+.f2-menu-wrap { position: relative; }
+.f2-dropdown { position: absolute; top: 100%; margin-top: 4px; min-width: 150px; padding: 4px; background: var(--g-surface); border: 1px solid var(--g-border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14); z-index: 120; }
+.f2-dropdown.right { right: 0; }
+.f2-menu-item { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 7px; font-size: 12.5px; color: var(--g-text); cursor: pointer; white-space: nowrap; }
+.f2-menu-item:hover { background: var(--g-surface-soft); }
+.f2-menu-item.active { color: var(--g-text-selected); font-weight: 600; }
+.f2-upload { margin: 0 12px 8px; background: var(--g-accent-soft); border-color: var(--g-border); }
+
+/* 内容区 */
+.f2-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 12px; }
+.f2-empty { height: 100%; min-height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; color: var(--g-text-faint); }
+.f2-empty.small { gap: 12px; }
+.f2-empty-icon { color: var(--g-text-muted); opacity: 0.75; }
+.f2-empty-text { font-size: 18px; font-weight: 700; color: var(--g-text); }
+.f2-empty.small .f2-empty-text { font-size: 13px; font-weight: 500; color: var(--g-text-muted); }
+
+/* 图标网格视图 */
+.f2-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; padding-top: 8px; }
+.f2-item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px 8px; border-radius: 8px; cursor: default; user-select: none; min-width: 0; }
+.f2-item:hover { background: var(--g-hover); }
+.f2-item.selected { background: var(--g-selected); }
+.f2-item-icon { color: var(--g-text-muted); flex-shrink: 0; }
+.f2-item.selected .f2-item-icon { color: var(--g-text-selected); }
+.f2-item-name { width: 100%; font-size: 12px; color: var(--g-text); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f2-item.selected .f2-item-name { color: var(--g-text-selected); }
+
+/* 列表视图 */
+.f2-list { display: flex; flex-direction: column; font-size: 12px; padding-top: 4px; }
+.f2-list-head, .f2-row { display: flex; align-items: center; gap: 8px; padding: 7px 8px; }
+.f2-row { border-radius: 6px; }
+.f2-list-head { position: sticky; top: 0; z-index: 2; background: var(--g-surface); color: var(--g-text-muted); font-weight: 600; border-bottom: 1px solid var(--g-border-soft); border-radius: 0; }
+.f2-row:hover { background: var(--g-hover); }
+.f2-row.selected { background: var(--g-selected); }
+.f2-list .col-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; }
+.f2-row .col-name svg { color: var(--g-text-muted); flex-shrink: 0; }
+.f2-row.selected .col-name svg { color: var(--g-text-selected); }
+.f2-row-name { color: var(--g-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f2-row.selected .f2-row-name { color: var(--g-text-selected); }
+.f2-list .col-size { width: 90px; flex-shrink: 0; text-align: right; color: var(--g-text-muted); }
+.f2-list .col-mod { width: 150px; flex-shrink: 0; text-align: right; color: var(--g-text-muted); }
+
+/* 最近访问 */
+.f2-section-title { padding: 6px 4px 10px; font-size: 13px; font-weight: 700; color: var(--g-text); }
+.f2-recent-list { display: flex; flex-direction: column; gap: 2px; }
+.f2-recent-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: none; background: transparent; border-radius: 8px; color: var(--g-text); font-size: 12.5px; cursor: pointer; text-align: left; }
+.f2-recent-item:hover { background: var(--g-hover); }
+.f2-recent-item svg { color: var(--g-text-muted); flex-shrink: 0; }
+.f2-recent-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

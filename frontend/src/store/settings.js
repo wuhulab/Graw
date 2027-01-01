@@ -21,6 +21,8 @@
         以及展示括号内的哪种内容，由 locales/index.js 的 postTranslation 钩子生效。
     overviewDecimals —— 系统概览数值精度：开启后环形统计中心百分比保留两位小数
         （如 31.25%），关闭则取整（31%）。
+    filesStyle —— 文件管理窗口的界面样式：'style1'（原有工具栏 + 表格，默认）/
+        'style2'（侧边栏 + 面包屑 + 图标网格，参照 GNOME Files 风格）。
     theme —— 界面主题：'light'（浅色）/ 'dark'（暗色）。写入 <html data-theme>，
         由 assets/theme.css 的 CSS 变量切换全局配色；启动前也会由 index.html
         读取本地缓存提前应用，避免刷新时白屏闪烁。
@@ -63,12 +65,17 @@ const defaults = {
   bracketLang: 'both',
   // 系统概览数值精度：true=环形统计中心百分比保留两位小数（31.25%），false=取整（31%）
   overviewDecimals: true,
+  // 文件管理窗口样式：style1=原有工具栏+表格（默认）/ style2=侧边栏+面包屑+图标网格
+  filesStyle: 'style1',
   // 界面主题：light=浅色 / dark=暗色（通过 html[data-theme] 切换 CSS 变量）
   theme: 'light',
 }
 
 // 主题合法值：非法值统一回退浅色，避免缓存损坏导致界面配色异常
 const THEMES = ['light', 'dark']
+
+// 文件管理窗口样式合法值：非法值统一回退原有样式1
+const FILES_STYLES = ['style1', 'style2']
 
 /**
  * 把主题写入根元素，供 assets/theme.css 的变量选择器切换配色。
@@ -145,6 +152,8 @@ function load() {
     merged.panelMode = initialPanelMode()
     // 主题做合法性兜底：旧缓存 / 手工修改损坏时回退默认，避免界面配色异常
     if (!THEMES.includes(merged.theme)) merged.theme = 'light'
+    // 文件管理样式兜底：旧缓存无该字段或值损坏时回退样式1
+    if (!FILES_STYLES.includes(merged.filesStyle)) merged.filesStyle = 'style1'
     // 收藏已迁移到 desktopPrefs（支持分账号隔离），旧快照字段不再保留
     delete merged.panelFavorites
     return merged
@@ -176,6 +185,7 @@ watch(
     bracketEnabled: settings.bracketEnabled,
     bracketLang: settings.bracketLang,
     overviewDecimals: settings.overviewDecimals,
+    filesStyle: settings.filesStyle,
     theme: settings.theme,
   }),
   (val) => {
