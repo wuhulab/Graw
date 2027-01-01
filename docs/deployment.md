@@ -141,7 +141,7 @@ graw.bat log
 | `GRAW_DOCKER_BIN` | 指定 docker / podman CLI 路径 | 自动探测 | `backend-go/internal/graw/handlers_docker.go` |
 | `GRAW_APP_STORE_DIR` | 本地应用商店目录（`index.json`、`apps/`） | 自动探测 `app-store/` | `backend-go/internal/graw/handlers_appstore.go` |
 | `GRAW_SQLITE_ALLOWED_ROOTS` | 允许数据库模块访问的 SQLite 根目录（逗号分隔） | 空 | `backend-go/internal/graw/handlers_databases.go` |
-| `GRAW_COMPOSE_DIR` | 面板自身 compose 项目目录（面板内一键更新用） | 空（自动探测） | `backend-go/internal/graw/handlers_protection_tamper_update.go` |
+| `GRAW_COMPOSE_DIR` | 面板自身 compose 项目目录（面板内一键更新用；可填宿主机路径或容器内可见路径，常规部署自动从容器 labels 探测，无需配置） | 空（自动探测） | `backend-go/internal/graw/handlers_update.go` |
 | `GRAW_VERSION` | 覆盖 `/api/health` 返回的版本号（容器镜像 label 读取不到时） | 空（使用内置 `AppVersion`） | `backend-go/internal/graw/sysmon.go` |
 | `GRAW_SESSION_ONLINE_SECONDS` | 会话「在线」判定的空闲阈值（秒），超时无活跃视为离线 | `7200`（2 小时） | `backend-go/internal/graw/cfg.go` |
 | `GRAW_AGENT_KEY` | 子节点「收取模式」访问 key（成对密钥之一，环境变量注入方式） | 空 | `backend-go/internal/graw/agent.go` |
@@ -153,7 +153,8 @@ graw.bat log
 | `GRAW_UPTIME_ALLOW_PRIVATE_NET` | 设为 `1` 时允许站点可用性监控探测内网地址（回环 / 云元数据等受保护地址始终拒绝） | 空（仅公网） | `backend-go/internal/graw/ssrf.go` |
 | `GRAW_SVCMON_ALLOW_PRIVATE_NET` | 设为 `0` 时服务/端口监控收紧为仅公网（默认允许本机与内网服务） | `1`（允许内网） | `backend-go/internal/graw/ssrf.go` |
 | `GRAW_AGENT_TS_WINDOW` | Agent 签名时间窗（秒），同时用于 nonce 清理；允许 30-3600 | `300` | `backend-go/internal/graw/agent.go` |
-| `GRAW_CONTAINER_NAME` | 面板自身容器名（host 网络部署下 hostname 是宿主机名，自动探测 compose 目录时需显式指定） | 空（使用容器 hostname） | `backend-go/internal/graw/handlers_protection_tamper_update.go` |
+| `GRAW_CONTAINER_NAME` | 面板自身容器名（host 网络部署下 hostname 是宿主机名，需用于定位自身容器；仓库 compose 已默认为 `graw-panel`，容器改名或同宿主机多个面板时显式指定） | 空（自动探测：hostname / /proc 容器 ID / 标准名 `graw-panel` / 特征打分） | `backend-go/internal/graw/handlers_update.go` |
+| `GRAW_UPDATE_HELPER_BIN` | 独立更新容器内执行的 graw-go 二进制路径（自定义镜像路径不同时覆盖） | 空（从自身容器 Config 推导，兜底 `/app/backend-go/graw-go`） | `backend-go/internal/graw/handlers_update.go` |
 | `GRAW_RUNTIME_MOUNT_DENY` | 追加禁止作为运行时容器挂载源的宿主路径（逗号分隔） | 空；默认已拒绝 `/etc`、`/usr`、`/var`、`/root` 等系统根 | `backend-go/internal/graw/handlers_runtime.go` |
 | `TRUSTED_PROXY_DEPTH` | 反向代理层数，用于从 `X-Forwarded-For` 还原真实客户端 IP | `0`（直接部署，完全忽略 XFF） | `backend-go/internal/graw/cfg.go` |
 | `TZ` | 容器时区 | 镜像内 `Asia/Shanghai` | `Dockerfile` |
@@ -206,11 +207,11 @@ docker rm -f graw-panel
 docker run -d --name graw-panel ... shunx/graw:latest
 ```
 
-- **面板内一键更新**（管理员，`/api/update`）：设置 → 关于 / 更新窗口点击「一键更新」，后端会拉取新镜像并重建面板容器，无需手动敲命令。当前 Go 后端支持 `docker compose` 部署：
-  - `docker compose` 部署：定位面板自身的 compose 项目目录（需在面板进程内可见，或通过 `GRAW_COMPOSE_DIR` 指定），执行 `docker compose pull` + `docker compose up -d`；
-  - `docker run` 单容器部署：请在面板「Docker」模块使用容器升级，或按下方命令手动重建。
-  - 重建期间面板短暂不可用，执行详情见「更新日志」。本机源码运行、`docker run` 单容器、自定义镜像不支持面板内一键更新。
-  - 说明：版本检查只接受语义版本 tag（如 `1.9.9`），会忽略 Docker Hub 上的 `latest` / `buildcache` 等非版本标签。
+- **面板内一键更新**（管理员，`/api/update`）：设置 → 关于 / 更新窗口点击「一键更新」，后端会拉取新镜像并重建面板容器，无需手动敲命令。真正的 pull / 重建在**独立更新容器**（基于当前面板镜像启动的临时 helper 容器）内执行，面板容器被停止/重建时更新进程不受影响，完整日志直接写入 `data/update.log`：
+  - `docker compose` 部署：自动从面板容器的 compose labels 读取项目目录、配置文件列表、项目名与服务名，helper 挂载 docker.sock、data 目录及 compose 目录（按宿主机相同绝对路径挂载）后执行 `docker compose pull` + `docker compose up -d --remove-orphans`；官方镜像部署会额外生成 override 文件把服务镜像固定到 Docker Hub 最新语义版本，避免 compose 中固定旧 tag 导致「更新后版本没变」。常规部署无需配置 `GRAW_COMPOSE_DIR`；
+  - `docker run` 单容器部署：仅支持官方镜像 `shunx/graw`（含 `latest` 或版本号 tag）。helper 通过 Docker Engine API 拉取目标镜像，先以临时名创建新容器校验配置 → 停止旧容器 → 改名切换并启动新容器 → 等待稳定运行 → 删除旧容器；任一步失败自动删除新容器并恢复/启动旧容器（回滚）；
+  - 重建期间面板短暂不可用（`docker run` 模式有数秒停止窗口），更新窗口会自动轮询面板恢复与版本变化，执行详情见「更新日志」。本机源码运行、自定义镜像不支持面板内一键更新。
+  - 说明：版本检查只接受语义版本 tag（如 `1.9.9`），会忽略 Docker Hub 上的 `latest` / `buildcache` 等非版本标签；镜像重建需要挂载 docker.sock 且 data 目录为 bind mount（或设置 `GRAW_HOST_DATA`），helper 容器与面板使用同一镜像（无需额外拉取）。
 - **升级前先备份 `data/`**（见下）。数据目录与镜像解耦，重建容器不会丢配置。
 
 ### 4.2 备份

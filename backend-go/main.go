@@ -29,6 +29,11 @@ import (
 
 // main 完成配置初始化、后台协程启动与 HTTP 服务托管，并阻塞等待退出信号。
 func main() {
+	// 独立更新容器入口：命中 self-update-helper 子命令时直接执行更新流程，
+	// 不初始化账号/后台协程/HTTP 服务，执行结果写入 data/update.log。
+	if handled, code := graw.RunUpdateHelperCLI(os.Args[1:]); handled {
+		os.Exit(code)
+	}
 	log.SetFlags(log.LstdFlags) // 日志带时间戳，便于容器/系统日志排查
 	cfg := graw.GetConfig()
 	log.Printf("graw-go %s 启动，data=%s", graw.AppVersion, cfg.DataDir)

@@ -5,10 +5,11 @@
     面板「更新」应用。展示当前版本与最新版本，检查有无可用更新，
     并对 Docker 容器部署的面板执行一键更新：
       - 检查更新（GET /api/update/status）：返回当前 / 最新版本、部署模式与部署细分；
-      - 一键更新（POST /api/update/apply）：当前 Go 后端支持 compose（docker compose up -d）
-        部署形态，触发后后端拉取新镜像并重建面板容器，页面会短暂不可用；
+      - 一键更新（POST /api/update/apply）：支持 compose 部署（独立更新容器执行
+        docker compose pull / up -d）与 docker run 单容器部署（官方镜像按原配置重建，
+        失败自动回滚）；触发后轮询状态直到面板恢复并显示结果；
       - 查看更新日志（GET /api/update/log）：展示最近一次更新执行详情。
-    本机运行（非容器）与 docker run 单容器部署只提示手动升级，不提供一键按钮。
+    本机运行（非容器）与自定义镜像只提示手动升级，不提供一键按钮。
 
   用到的后端模块：
     /api/update/*（管理员权限）——status 检查版本、apply 触发更新、log 查看日志。
@@ -45,6 +46,7 @@
           <RefreshCw :size="14" :class="{ spinning: loading }" /> {{ loading ? '检查中…' : '检查更新' }}
         </button>
         <!-- 仅当有新版本且后端支持一键更新（compose / docker run）时才显示 -->
+
         <button v-if="canApply" class="btn primary" :disabled="applying" @click="apply">
           <Download :size="14" :class="{ spinning: applying }" /> {{ applying ? '更新中…' : '立即更新' }}
         </button>
@@ -56,7 +58,7 @@
 
     <!-- 部署模式提示：本机 / 自定义镜像不支持面板内一键更新，需手动升级 -->
     <div class="hint-bar">
-      <Info :size="14" /> 部署模式：{{ deployModeText }}<span v-if="status && !canApply">，当前部署模式不支持面板内一键更新，请手动升级</span>
+      <Info :size="14" /> 部署模式：{{ deployModeText }}<span v-if="status && !updateSupported">，当前部署模式不支持面板内一键更新，请手动升级</span>
     </div>
 
     <!-- 错误信息：接口调用失败 / 应用更新失败 -->
@@ -83,7 +85,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'   // 响应式状态、派生文案与「可更新」判断
+import { ref, computed, onBeforeUnmount } from 'vue'   // 响应式状态、派生文案与「可更新」判断
 import { RefreshCw, Download, Info, AlertTriangle, FileText } from 'lucide-vue-next'   // 检查 / 更新 / 提示 / 日志图标
 import { updateApi } from '../../api'   // 更新后端能力：/api/update/* 的封装
 
@@ -109,12 +111,29 @@ const deployModeText = computed(() => {
   return detailMap[detail] || status.value?.deploy_mode || '未知'
 })
 
-// 是否可一键更新：仅 compose 部署（docker-run 需手动升级；Go 后端当前只实现 compose 更新）
-const canApply = computed(() => {
+// 当前部署模式是否支持面板内一键更新：compose 部署与官方镜像的 docker run 单容器部署均支持；
+// 自定义镜像 / 本机运行不支持（后端会返回 400 并提示手动升级）。
+const updateSupported = computed(() => {
   const s = status.value
-  if (!s?.update_available || s.deploy_mode !== 'docker') return false
-  return s.deploy_detail === 'compose'
+  if (s?.deploy_mode !== 'docker') return false
+  return s.deploy_detail === 'compose' || s.deploy_detail === 'docker-run'
 })
+
+// 是否显示「立即更新」：支持一键更新且确实有新版本
+const canApply = computed(() => !!status.value?.update_available && updateSupported.value)
+
+let pollTimer = null
+let pollAborted = false
+
+function stopPolling() {
+  pollAborted = true
+  if (pollTimer) {
+    clearTimeout(pollTimer)
+    pollTimer = null
+  }
+}
+
+onBeforeUnmount(stopPolling)
 
 // 检查更新：GET /api/update/status
 async function check() {
@@ -138,30 +157,78 @@ async function apply() {
   if (!confirm(`确定要一键更新到 ${status.value?.latest_version || ''} 吗？面板容器将按原配置自动重建（挂载、端口、环境变量保持不变），期间页面短暂不可用。`)) return
   applying.value = true
   error.value = ''
+  const prevVersion = status.value?.current_version || ''
   try {
     const res = await updateApi.apply()
-    // 更新已后台启动，面板容器将重建，提示用户稍后刷新页面（更新详情可查看「更新日志」）
-    alert(res.message || '更新已启动，面板容器将自动重建，请稍后刷新页面。')
     console.log('[UpdateWindow] 更新已触发:', res)
+    // 后端在独立更新容器内执行重建；轮询状态直到新版本生效或后台任务结束
+    startPolling(prevVersion)
   } catch (e) {
     error.value = '更新失败：' + (e.response?.data?.detail || e.message)
     console.warn('[UpdateWindow] 应用更新失败:', e)
-  } finally {
     applying.value = false
   }
 }
 
-// 展开 / 收起更新日志：GET /api/update/log（首次展开时拉取）
+// 轮询更新结果：面板重建期间接口短暂不可用属预期，持续等待恢复；
+// 若后台任务已结束但版本未变化，展示更新日志帮助排查失败原因。
+function startPolling(prevVersion) {
+  stopPolling()
+  pollAborted = false
+  const startedAt = Date.now()
+  const tick = async () => {
+    if (pollAborted) return
+    try {
+      const s = await updateApi.status()
+      if (pollAborted) return
+      status.value = s
+      const versionChanged = !!s.current_version && s.current_version !== prevVersion
+      const upToDate = s.updating === false && !s.update_available && !s.check_error
+      if (versionChanged || upToDate) {
+        applying.value = false
+        pollTimer = null
+        error.value = ''
+        await refreshLog()
+        alert(`更新完成，当前版本 ${s.current_version}`)
+        return
+      }
+      if (s.updating === false) {
+        applying.value = false
+        pollTimer = null
+        error.value = '更新未生效，请查看更新日志排查失败原因'
+        await refreshLog()
+        return
+      }
+    } catch (e) {
+      // 面板容器重建期间接口短暂不可用，继续等待恢复
+    }
+    if (pollAborted) return
+    if (Date.now() - startedAt > 10 * 60 * 1000) {
+      applying.value = false
+      pollTimer = null
+      error.value = '等待面板恢复超时，请手动刷新页面并查看更新日志'
+      await refreshLog()
+      return
+    }
+    pollTimer = setTimeout(tick, 3000)
+  }
+  pollTimer = setTimeout(tick, 3000)
+}
+
+async function refreshLog() {
+  showLog.value = true
+  try {
+    logContent.value = (await updateApi.log()).log || '(暂无更新记录)'
+  } catch (e) {
+    logContent.value = '读取日志失败：' + (e.response?.data?.detail || e.message)
+  }
+}
+
+// 展开 / 收起更新日志：GET /api/update/log（每次展开都重新拉取最新内容）
 async function loadLog() {
   showLog.value = !showLog.value
   if (!showLog.value) return
-  if (!logContent.value) {
-    try {
-      logContent.value = (await updateApi.log()).log || '(暂无更新记录)'
-    } catch (e) {
-      logContent.value = '读取日志失败：' + (e.response?.data?.detail || e.message)
-    }
-  }
+  await refreshLog()
 }
 </script>
 

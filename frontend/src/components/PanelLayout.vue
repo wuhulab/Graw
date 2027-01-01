@@ -247,6 +247,13 @@
             :title="$t('panel.footer.versionTip')"
             @click="emit('open-version')"
           >v{{ panelVersion }}</button>
+          <a
+            class="pnl-footer-link"
+            :href="FEEDBACK_URL"
+            :title="$t('panel.footer.feedbackTip')"
+            target="_blank"
+            rel="noopener noreferrer"
+          >{{ $t('panel.footer.feedback') }}</a>
         </footer>
       </main>
     </div>
@@ -329,6 +336,7 @@ const { t } = useI18n()
 // 集中常量便于后续更换地址；点击后新标签页打开，失败仅提示不中断界面
 const SOURCE_REPO_URL = 'https://github.com/wuhulab/Graw'   // 源码仓库
 const DONATE_URL = 'https://afdian.com/a/shunianssy'        // 捐赠（爱发电）
+const FEEDBACK_URL = 'https://v.wjx.cn/vm/YoBQF33.aspx'     // 使用反馈问卷
 
 /**
  * 新标签页打开外部链接

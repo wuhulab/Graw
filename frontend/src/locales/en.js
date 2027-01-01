@@ -1599,8 +1599,10 @@ Document version: 1.1.0 | Updated: 2026-08-16`,
     // Footer: community edition copyright + version (click version to open Settings → About)
     footer: {
       builtOn: 'Built on {graw}',
-      copyright: '© ShunX 2026 Community Edition',
+      copyright: '© ShunX 2026-2027 Community Edition',
       versionTip: 'View version and updates',
+      feedback: 'Feedback',
+      feedbackTip: 'Share feedback or suggestions',
     },
     menu: {
       monitor: 'Monitor',

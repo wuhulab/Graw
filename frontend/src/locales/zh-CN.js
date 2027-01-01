@@ -894,8 +894,10 @@ export default {
     // 页脚：社区版版权与版本号（版本号点击打开「设置 → 关于」）
     footer: {
       builtOn: '依据 {graw} 构建',
-      copyright: '© ShunX 2026 社区版',
+      copyright: '© ShunX 2026-2027 社区版',
       versionTip: '查看版本与更新',
+      feedback: '反馈',
+      feedbackTip: '提交使用反馈与建议',
     },
     menu: {
       monitor: '概览监控',

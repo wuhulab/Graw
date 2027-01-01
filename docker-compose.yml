@@ -54,6 +54,8 @@ services:
       - HOST_ROOT=/host
       # 宿主上 === 面板 data 目录的路径：宿主 docker 据此读取 compose 文件/导出备份
       - GRAW_HOST_DATA=/opt/graw/data
+      # 面板自身容器名：host 网络下 hostname 是宿主机名，显式指定后可稳定定位自身（一键更新用）
+      - GRAW_CONTAINER_NAME=graw-panel
       - TZ=Asia/Shanghai
 
     # 使用 host 网络后，端口由宿主机直接占用（8000），无需 ports 映射。
