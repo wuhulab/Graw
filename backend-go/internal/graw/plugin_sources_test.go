@@ -96,12 +96,89 @@ func TestResolvePluginSourceFromGitHub(t *testing.T) {
 	if got := str(e["manifest_url"]); got != srv.URL+"/owner/repo/main/plugin.yml" {
 		t.Errorf("manifest_url = %q", got)
 	}
-	if got := str(e["icon"]); got != "/api/plugins/community/icons/demo-plugin" {
+	if got := str(e["icon"]); got != communityIconURL("owner/repo", "demo-plugin") {
 		t.Errorf("icon 路由 = %q", got)
 	}
-	iconPath := filepath.Join(GetConfig().DataDir, "plugin_sources", "icons", "demo-plugin.svg")
+	iconPath := filepath.Join(GetConfig().DataDir, "plugin_sources", "icons", communityIconKey("owner/repo", "demo-plugin")+".svg")
 	if b, err := os.ReadFile(iconPath); err != nil || !strings.Contains(string(b), "<svg") {
 		t.Errorf("社区插件图标应缓存到本地: %v", err)
+	}
+}
+
+func TestParseGitHubInstallSourceLeavesManifestURL(t *testing.T) {
+	// 社区 index.json 的 manifest_url 可能是 github.com/.../raw/... 形式，安装时必须走远程清单分支。
+	repo, ref, ok, err := parseGitHubInstallSource("https://github.com/owner/repo/raw/main/plugin.yml")
+	if err != nil || ok {
+		t.Fatalf("清单 URL 不应按仓库源解析: repo=%q ref=%q ok=%v err=%v", repo, ref, ok, err)
+	}
+	repo, ref, ok, err = parseGitHubInstallSource("https://github.com/owner/repo/tree/dev")
+	if err != nil || !ok || repo != "owner/repo" || ref != "dev" {
+		t.Fatalf("仓库树地址解析失败: repo=%q ref=%q ok=%v err=%v", repo, ref, ok, err)
+	}
+}
+
+func TestCommunityIconCacheIsolatedByRepo(t *testing.T) {
+	useTempDataDir(t)
+	t.Setenv("GRAW_APPSTORE_ALLOW_PRIVATE_NET", "1")
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/owner/a/main/plugin.yml", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("api_version: 1\nid: same-id\nname: A\nversion: 1.0.0\ndescription: a\nkind: app\nicon: icon.svg\n"))
+	})
+	mux.HandleFunc("/owner/a/main/icon.svg", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg"><rect fill="red"/></svg>`))
+	})
+	mux.HandleFunc("/owner/b/main/plugin.yml", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("api_version: 1\nid: same-id\nname: B\nversion: 1.0.0\ndescription: b\nkind: app\nicon: icon.svg\n"))
+	})
+	mux.HandleFunc("/owner/b/main/icon.svg", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg"><rect fill="blue"/></svg>`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	oldRaw, oldAPI := githubRawBaseURL, githubAPIBaseURL
+	githubRawBaseURL = srv.URL + "/"
+	githubAPIBaseURL = srv.URL + "/api/"
+	t.Cleanup(func() {
+		githubRawBaseURL, githubAPIBaseURL = oldRaw, oldAPI
+		clearPluginSourceCache()
+	})
+
+	entriesA, _, err := resolvePluginSource("owner/a", "", true)
+	if err != nil || len(entriesA) != 1 {
+		t.Fatalf("解析源 A 失败: %v", err)
+	}
+	entriesB, _, err := resolvePluginSource("owner/b", "", true)
+	if err != nil || len(entriesB) != 1 {
+		t.Fatalf("解析源 B 失败: %v", err)
+	}
+	iconA := str(entriesA[0]["icon"])
+	iconB := str(entriesB[0]["icon"])
+	if iconA == iconB || !strings.Contains(iconA, "repo=owner%2Fa") || !strings.Contains(iconB, "repo=owner%2Fb") {
+		t.Fatalf("同名插件图标 URL 未按仓库隔离: a=%q b=%q", iconA, iconB)
+	}
+	dir := filepath.Join(GetConfig().DataDir, "plugin_sources", "icons")
+	aBytes, errA := os.ReadFile(filepath.Join(dir, communityIconKey("owner/a", "same-id")+".svg"))
+	bBytes, errB := os.ReadFile(filepath.Join(dir, communityIconKey("owner/b", "same-id")+".svg"))
+	if errA != nil || errB != nil || !strings.Contains(string(aBytes), "red") || !strings.Contains(string(bBytes), "blue") {
+		t.Fatalf("图标缓存互相覆盖: errA=%v errB=%v a=%q b=%q", errA, errB, aBytes, bBytes)
+	}
+}
+
+func TestCommunityIconRejectsActiveSVG(t *testing.T) {
+	useTempDataDir(t)
+	t.Setenv("GRAW_APPSTORE_ALLOW_PRIVATE_NET", "1")
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/owner/x/main/icon.svg", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	if cacheCommunityPluginIcon("owner/x", "x", srv.URL+"/owner/x/main", "icon.svg") {
+		t.Fatal("含脚本事件的 SVG 不应被缓存")
 	}
 }
 

@@ -215,18 +215,11 @@ func cleanBindDest(p string) string {
 }
 
 // containerBindMap 汇总容器绑定/卷挂载：归一化目标路径 → 宿主机源路径。
+// Mounts 里的 Source 对 bind 和 volume 都是宿主机路径（命名卷为
+// /var/lib/docker/volumes/<卷名>/_data），优先采用；HostConfig.Binds 作为兜底，
+// 命名卷在 Binds 里只有卷名（如 graw-data），不能当宿主机路径传给 docker -v。
 func containerBindMap(self map[string]any) map[string]string {
 	out := map[string]string{}
-	hc := mapOf(self["HostConfig"])
-	for _, b := range toStringSlice(hc["Binds"]) {
-		parts := strings.SplitN(b, ":", 3)
-		if len(parts) < 2 {
-			continue
-		}
-		if dest := cleanBindDest(parts[1]); dest != "" && parts[0] != "" {
-			out[dest] = parts[0]
-		}
-	}
 	for _, m := range sliceOf(self["Mounts"]) {
 		mm := mapOf(m)
 		typ := strings.ToLower(strings.TrimSpace(str(mm["Type"])))
@@ -242,8 +235,18 @@ func containerBindMap(self map[string]any) map[string]string {
 			src = strings.TrimSpace(str(mm["Name"]))
 		}
 		if src != "" {
+			out[dest] = src
+		}
+	}
+	hc := mapOf(self["HostConfig"])
+	for _, b := range toStringSlice(hc["Binds"]) {
+		parts := strings.SplitN(b, ":", 3)
+		if len(parts) < 2 {
+			continue
+		}
+		if dest := cleanBindDest(parts[1]); dest != "" && parts[0] != "" {
 			if _, exists := out[dest]; !exists {
-				out[dest] = src
+				out[dest] = parts[0]
 			}
 		}
 	}
@@ -253,6 +256,10 @@ func containerBindMap(self map[string]any) map[string]string {
 // panelContainerScore 给候选容器打「像面板自身」的分（host 网络下用于兜底定位）。
 // 阈值 7 高于更新 helper 等兄弟容器（官方镜像 3 + 名称前缀 1 + docker.sock 1 = 5）。
 func panelContainerScore(self map[string]any) int {
+	// 更新 helper 自带同样的镜像、data 挂载和 docker.sock，不能参与自身容器打分。
+	if containerLabels(self)["graw.update.helper"] == "1" {
+		return -1
+	}
 	score := 0
 	if repo, _ := parseImageRef(containerImage(self)); repo == updateImageRepo {
 		score += 3
@@ -330,31 +337,29 @@ func selfContainer() (map[string]any, error) {
 		}
 		return raw
 	}
-	var candidates []string
 	if v := strings.TrimSpace(os.Getenv("GRAW_CONTAINER_NAME")); v != "" {
-		candidates = append(candidates, v)
+		if raw := tryInspect(v); raw != nil && isPanelSelfCandidate(raw, true) {
+			return raw, nil
+		}
 	}
 	if h, _ := os.Hostname(); strings.TrimSpace(h) != "" {
-		candidates = append(candidates, strings.TrimSpace(h))
+		if raw := tryInspect(h); raw != nil && isPanelSelfCandidate(raw, false) {
+			return raw, nil
+		}
 	}
 	if h := strings.TrimSpace(os.Getenv("HOSTNAME")); h != "" {
-		candidates = append(candidates, h)
-	}
-	for _, c := range candidates {
-		if raw := tryInspect(c); raw != nil {
+		if raw := tryInspect(h); raw != nil && isPanelSelfCandidate(raw, false) {
 			return raw, nil
 		}
 	}
 	if cid := containerIDFromProc(); cid != "" {
-		if raw := tryInspect(cid); raw != nil {
+		if raw := tryInspect(cid); raw != nil && isPanelSelfCandidate(raw, true) {
 			return raw, nil
 		}
 	}
 	// host 网络下 hostname 是宿主机名；标准部署（README / compose）容器名均为 graw-panel。
-	if raw := tryInspect("graw-panel"); raw != nil {
-		if panelContainerScore(raw) >= 7 {
-			return raw, nil
-		}
+	if raw := tryInspect("graw-panel"); raw != nil && isPanelSelfCandidate(raw, false) {
+		return raw, nil
 	}
 	res := dockerRun(10*time.Second, "ps", "-q", "--no-trunc")
 	if res.Code != 0 {
@@ -379,6 +384,25 @@ func selfContainer() (map[string]any, error) {
 		return best, nil
 	}
 	return nil, fmt.Errorf("无法唯一确定面板自身容器（host 网络下请设置 GRAW_CONTAINER_NAME 显式指定）")
+}
+
+// containerRunning 判断 inspect 结果里的容器当前是否处于运行状态。
+func containerRunning(self map[string]any) bool {
+	return boolOf(mapOf(self["State"])["Running"])
+}
+
+// isPanelSelfCandidate 校验候选容器是否可作为面板自身。
+// explicit=true 表示来自 GRAW_CONTAINER_NAME 或 /proc 容器 ID（身份明确，只需在运行）；
+// 其余来源（hostname / HOSTNAME / graw-panel）必须运行中且面板特征分达标，
+// 避免 host 网络下把同名或已停止的其它容器误认成面板。
+func isPanelSelfCandidate(self map[string]any, explicit bool) bool {
+	if !containerRunning(self) {
+		return false
+	}
+	if explicit {
+		return true
+	}
+	return panelContainerScore(self) >= 7
 }
 
 // toHostFsPath 把容器内路径（可能位于 HOST_ROOT 挂载点下）还原为宿主机绝对路径。
@@ -450,6 +474,28 @@ func resolveHostDataDir(self map[string]any) string {
 		return src
 	}
 	return strings.TrimRight(strings.TrimSpace(GetConfig().HostDataDir), "/")
+}
+
+// isDockerMountSource 判断字符串能否作为 docker -v 的挂载源：
+// 宿主机绝对路径或合法的 Docker 命名卷名（用于 Mounts 缺失时 Binds 兜底）。
+func isDockerMountSource(src string) bool {
+	src = strings.TrimSpace(src)
+	if src == "" {
+		return false
+	}
+	if strings.HasPrefix(src, "/") {
+		return true
+	}
+	for i, r := range src {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			continue
+		}
+		if i > 0 && (r == '_' || r == '.' || r == '-') {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 // dockerSocketSpec 计算 helper 容器的 Docker 接入方式：
@@ -553,7 +599,7 @@ func composeInfoForSelf(self map[string]any) composeUpdateInfo {
 // 把服务镜像固定到 Docker Hub 最新语义版本，解决 compose 中 image 固定旧 tag
 // 或 latest 滞后导致 pull/up 后版本不变的问题。文件落在 data 目录（已挂入 helper）。
 func prepareComposeOverride(self map[string]any, info composeUpdateInfo) (string, error) {
-	if len(info.ConfigFiles) == 0 {
+	if len(info.ConfigFiles) == 0 && strings.TrimSpace(info.WorkingDir) == "" {
 		return "", nil
 	}
 	if repo, _ := parseImageRef(containerImage(self)); repo != updateImageRepo {
@@ -731,12 +777,30 @@ func dockerRunTarget(self map[string]any) (targetImage, repo, tag string, err er
 		return "", "", "", NewHTTPError(400, fmt.Sprintf(
 			"面板容器镜像 %q 非官方镜像 %s，不支持一键更新，请使用「Docker 管理-容器升级」手动更新。", image, updateImageRepo))
 	}
-	if tag == "" || tag == "latest" {
-		return updateImageRepo + ":latest", updateImageRepo, "latest", nil
-	}
 	latest := fetchLatestVersion()
 	if latest == "" {
 		return "", "", "", NewHTTPError(400, "无法连接 Docker Hub 获取最新版本，请稍后重试或手动更新。")
+	}
+	return dockerRunTargetForLatest(self, latest)
+}
+
+// dockerRunTargetForLatest 根据当前容器镜像与已知的 Hub 最新语义版本计算更新目标。
+// 空 tag / latest 也必须改用最高语义版本 tag（Hub 的 latest 可能滞后）；
+// 目标版本低于当前运行版本时拒绝，避免通过 API 把面板降级。
+func dockerRunTargetForLatest(self map[string]any, latest string) (targetImage, repo, tag string, err error) {
+	image := containerImage(self)
+	repo, _ = parseImageRef(image)
+	if repo != updateImageRepo {
+		return "", "", "", NewHTTPError(400, fmt.Sprintf(
+			"面板容器镜像 %q 非官方镜像 %s，不支持一键更新，请使用「Docker 管理-容器升级」手动更新。", image, updateImageRepo))
+	}
+	latest = strings.TrimPrefix(strings.TrimSpace(latest), "v")
+	if latest == "" {
+		return "", "", "", NewHTTPError(400, "无法连接 Docker Hub 获取最新版本，请稍后重试或手动更新。")
+	}
+	if compareVersion(latest, SelfAppVersion()) < 0 {
+		return "", "", "", NewHTTPError(400, fmt.Sprintf(
+			"Docker Hub 最新版本 %s 低于当前版本 %s，已拒绝降级更新。", latest, SelfAppVersion()))
 	}
 	return updateImageRepo + ":" + latest, updateImageRepo, latest, nil
 }
@@ -794,7 +858,7 @@ func launchUpdateHelper(cfg *updateHelperConfig, self map[string]any, mountDirs 
 	cfg.LogPath = DataPath("update.log")
 	dataDir := filepath.Clean(GetConfig().DataDir)
 	hostDataDir := resolveHostDataDir(self)
-	if hostDataDir == "" || !strings.HasPrefix(hostDataDir, "/") {
+	if !isDockerMountSource(hostDataDir) {
 		return "", "", NewHTTPError(400, "无法确定面板数据目录的宿主机路径，无法启动独立更新容器。请为 data 目录配置 bind mount 或设置 GRAW_HOST_DATA。")
 	}
 	image := containerImage(self)
@@ -851,6 +915,8 @@ func launchUpdateHelper(cfg *updateHelperConfig, self map[string]any, mountDirs 
 func trackUpdateHelper(helperID, helperName string) {
 	go func() {
 		defer updateEnd()
+		// helper 已退出后清理可能残留的配置文件（正常情况下 helper 启动时会先删除）。
+		defer func() { _ = os.Remove(DataPath("update-helper.json")) }()
 		if helperID == "" {
 			return
 		}
@@ -895,18 +961,17 @@ func startComposeUpdate(info composeUpdateInfo, self map[string]any) error {
 		info.WorkingDir = filepath.Dir(baseFiles[0])
 		mountDirs = append(mountDirs, info.WorkingDir)
 	}
-	configFiles := append([]string{}, baseFiles...)
-	if override, err := prepareComposeOverride(self, info); err != nil {
+	overrideFile, err := prepareComposeOverride(self, info)
+	if err != nil {
 		return NewHTTPError(500, "生成更新覆盖配置失败："+err.Error())
-	} else if override != "" {
-		configFiles = append(configFiles, override)
 	}
 	cfg := &updateHelperConfig{
 		Mode: "compose",
 		Compose: &composeHelperConfig{
-			WorkDir:     info.WorkingDir,
-			Project:     info.Project,
-			ConfigFiles: configFiles,
+			WorkDir:      info.WorkingDir,
+			Project:      info.Project,
+			ConfigFiles:  baseFiles,
+			OverrideFile: overrideFile,
 		},
 	}
 	helperID, helperName, err := launchUpdateHelper(cfg, self, mountDirs)

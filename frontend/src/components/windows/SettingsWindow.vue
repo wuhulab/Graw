@@ -1352,7 +1352,7 @@ async function loadVersion() {
 // ---- 面板版本更新检测与一键更新 ----
 // 仅管理员可更新（后端 /api/update 挂 ADMIN 依赖）；检测失败时静默隐藏更新区
 const updateAvailable = ref(false)
-const canUpdate = ref(false) // 仅 compose 部署支持面板内一键更新
+const canUpdate = ref(false) // compose 与官方镜像 docker run 部署支持面板内一键更新
 const latestVersion = ref('')
 const updateChecked = ref(false) // 是否已完成版本检测（区分「未检测」与「已是最新」）
 const updating = ref(false)
@@ -1363,7 +1363,8 @@ async function loadUpdateStatus() {
   try {
     const res = await updateApi.status()
     updateAvailable.value = !!res.update_available
-    canUpdate.value = !!res.update_available && res.deploy_mode === 'docker' && res.deploy_detail === 'compose'
+    canUpdate.value = !!res.update_available && res.deploy_mode === 'docker' &&
+      (res.deploy_detail === 'compose' || res.deploy_detail === 'docker-run')
     latestVersion.value = res.latest_version || ''
     updateChecked.value = true
   } catch (e) {

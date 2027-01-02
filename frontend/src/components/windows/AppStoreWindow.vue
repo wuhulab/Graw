@@ -41,7 +41,7 @@
       <!-- 搜索输入框 -->
       <input v-if="mode === 'store' || mode === 'plugin'" class="search-inp" type="text" v-model.trim="searchQuery"
              :placeholder="mode === 'plugin' ? $t('appstore.pluginSearchPlaceholder') : $t('appstore.searchPlaceholder')" />
-      <button v-if="mode === 'store'" class="btn" :disabled="loading" @click="loadIndex(false)">
+      <button v-if="mode === 'store'" class="btn" :disabled="loading" @click="loadIndex(true)">
         {{ loading ? $t('common.loading') : $t('common.refresh') }}
       </button>
       <button v-if="mode === 'plugin'" class="btn" :disabled="pluginsLoading" @click="loadPlugins(true)">
@@ -438,7 +438,10 @@ const filteredApps = computed(() => {
 
 // 索引地址配置已拆分为独立窗口（AppStoreConfigWindow）：
 // 保存成功后 bumpForm('appstore') 触发此处强制刷新索引
-watch(() => formBus.appstore, () => loadIndex(true))
+watch(() => formBus.appstore, async () => {
+  await loadIndex(true)
+  if (mode.value === 'plugin') await loadPlugins(true)
+})
 const configForm = reactive({ index_url: '' })
 
 // ===================== 首次进入免责声明 =====================
@@ -483,8 +486,12 @@ async function loadIndex(refresh) {
   try {
     const r = await appStoreApi.index(refresh)
     apps.value = r.apps || []
-    if (Array.isArray(r.plugins) && r.plugins.length) plugins.value = r.plugins
-    pluginCatalogSource.value = r.source || 'local'
+    // 插件专区的列表由 /api/plugins/catalog 合并社区源后提供；配置变更时如果用户
+    // 正停留在插件页签，不能用商店索引里的官方插件子集覆盖完整目录。
+    if (mode.value !== 'plugin') {
+      if (Array.isArray(r.plugins) && r.plugins.length) plugins.value = r.plugins
+      pluginCatalogSource.value = r.source || 'local'
+    }
     indexState.source = r.source || ''
     indexState.updated_at = r.updated_at || ''
     indexState.error = r.error || ''

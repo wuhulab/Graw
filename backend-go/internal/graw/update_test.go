@@ -175,6 +175,144 @@ func TestComposeInfoFromLabels(t *testing.T) {
 	}
 }
 
+func TestContainerBindMapPrefersMountSourceForNamedVolume(t *testing.T) {
+	self := map[string]any{
+		"HostConfig": map[string]any{
+			"Binds": []any{"graw-data:/app/backend/data"},
+		},
+		"Mounts": []any{
+			map[string]any{
+				"Type":        "volume",
+				"Name":        "graw-data",
+				"Source":      "/var/lib/docker/volumes/graw-data/_data",
+				"Destination": "/app/backend/data",
+			},
+		},
+	}
+	binds := containerBindMap(self)
+	if got := binds["app/backend/data"]; got != "/var/lib/docker/volumes/graw-data/_data" {
+		t.Fatalf("命名卷应优先解析为宿主机挂载点，实际 %q", got)
+	}
+	if got := resolveHostDataDir(self); got != "/var/lib/docker/volumes/graw-data/_data" {
+		t.Fatalf("resolveHostDataDir 应返回命名卷挂载点，实际 %q", got)
+	}
+	// Mounts 缺失时仍保留 Binds 中的卷名，供 docker -v 挂卷兜底
+	selfNoMounts := map[string]any{
+		"HostConfig": map[string]any{"Binds": []any{"graw-data:/app/backend/data"}},
+	}
+	if got := containerBindMap(selfNoMounts)["app/backend/data"]; got != "graw-data" {
+		t.Fatalf("Binds 卷名兜底不符: %q", got)
+	}
+}
+
+func TestIsDockerMountSource(t *testing.T) {
+	for _, s := range []string{"/opt/graw/data", "graw-data", "graw_data.1"} {
+		if !isDockerMountSource(s) {
+			t.Fatalf("应接受挂载源 %q", s)
+		}
+	}
+	for _, s := range []string{"", "./data", "../data", "a/b", "a:b", ".hidden"} {
+		if isDockerMountSource(s) {
+			t.Fatalf("应拒绝挂载源 %q", s)
+		}
+	}
+}
+
+func TestPanelContainerScoreExcludesUpdateHelper(t *testing.T) {
+	panel := map[string]any{
+		"Name": "/graw-panel",
+		"Config": map[string]any{
+			"Image": "shunx/graw:2.0.5",
+		},
+		"HostConfig": map[string]any{
+			"Binds": []any{"/:/host:rslave", "/opt/graw/data:/app/backend/data", "/var/run/docker.sock:/var/run/docker.sock"},
+		},
+	}
+	helper := map[string]any{
+		"Name": "/graw-update-helper-1",
+		"Config": map[string]any{
+			"Image":  "shunx/graw:2.0.5",
+			"Labels": map[string]any{"graw.update.helper": "1"},
+		},
+		"HostConfig": map[string]any{
+			"Binds": []any{"/:/host:rslave", "/opt/graw/data:/app/backend/data", "/var/run/docker.sock:/var/run/docker.sock"},
+		},
+	}
+	if score := panelContainerScore(panel); score < 7 {
+		t.Fatalf("面板特征分应达标，实际 %d", score)
+	}
+	if score := panelContainerScore(helper); score >= 7 {
+		t.Fatalf("更新 helper 不应被识别为面板，实际得分 %d", score)
+	}
+}
+
+func TestIsPanelSelfCandidateRequiresRunning(t *testing.T) {
+	baseConfig := map[string]any{
+		"Image": "shunx/graw:2.0.5",
+	}
+	baseHC := map[string]any{
+		"Binds": []any{"/:/host:rslave", "/opt/graw/data:/app/backend/data", "/var/run/docker.sock:/var/run/docker.sock"},
+	}
+	stopped := map[string]any{
+		"Name":       "/graw-panel",
+		"Config":     baseConfig,
+		"HostConfig": baseHC,
+		"State":      map[string]any{"Running": false},
+	}
+	if isPanelSelfCandidate(stopped, true) || isPanelSelfCandidate(stopped, false) {
+		t.Fatalf("已停止容器不应作为面板自身候选")
+	}
+	running := map[string]any{
+		"Name":       "/graw-panel",
+		"Config":     baseConfig,
+		"HostConfig": baseHC,
+		"State":      map[string]any{"Running": true},
+	}
+	if !isPanelSelfCandidate(running, true) || !isPanelSelfCandidate(running, false) {
+		t.Fatalf("运行中的面板容器应被接受")
+	}
+}
+
+func TestDockerRunTargetForLatest(t *testing.T) {
+	t.Setenv("GRAW_VERSION", "2.0.5")
+	self := map[string]any{"Config": map[string]any{"Image": "shunx/graw:latest"}}
+	target, repo, tag, err := dockerRunTargetForLatest(self, "2.0.6")
+	if err != nil || target != "shunx/graw:2.0.6" || repo != "shunx/graw" || tag != "2.0.6" {
+		t.Fatalf("latest 应更新到最高语义版本: target=%q repo=%q tag=%q err=%v", target, repo, tag, err)
+	}
+	selfBare := map[string]any{"Config": map[string]any{"Image": "shunx/graw"}}
+	if target, _, tag, err = dockerRunTargetForLatest(selfBare, "v2.0.6"); err != nil || target != "shunx/graw:2.0.6" || tag != "2.0.6" {
+		t.Fatalf("无 tag 镜像应更新到最高语义版本: target=%q tag=%q err=%v", target, tag, err)
+	}
+	if _, _, _, err = dockerRunTargetForLatest(self, "2.0.4"); err == nil {
+		t.Fatalf("目标版本低于当前版本时应拒绝降级")
+	}
+}
+
+func TestDiscoverComposeFiles(t *testing.T) {
+	dir := t.TempDir()
+	if files := discoverComposeFiles(dir); len(files) != 0 {
+		t.Fatalf("空目录不应发现 compose 文件: %v", files)
+	}
+	write := func(name string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("services: {}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("docker-compose.yml")
+	write("docker-compose.override.yml")
+	files := discoverComposeFiles(dir)
+	if len(files) != 2 || filepath.Base(files[0]) != "docker-compose.yml" || filepath.Base(files[1]) != "docker-compose.override.yml" {
+		t.Fatalf("compose 文件发现不符: %v", files)
+	}
+	write("compose.yaml")
+	files = discoverComposeFiles(dir)
+	if len(files) != 2 || filepath.Base(files[0]) != "compose.yaml" {
+		t.Fatalf("compose.yaml 应优先于 docker-compose.yml: %v", files)
+	}
+}
+
 func TestVersionCompare(t *testing.T) {
 	if compareVersion("2.0.1", "2.0.0") <= 0 {
 		t.Fatalf("2.0.1 应大于 2.0.0")

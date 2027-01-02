@@ -8,6 +8,8 @@ package graw
 // 由 /api/plugins/icon/{id} 同源提供（满足 CSP img-src 'self'）。
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -140,8 +142,20 @@ func parseGitHubInstallSource(source string) (repo, ref string, ok bool, err err
 	if s == "" {
 		return "", "", false, nil
 	}
-	if strings.HasPrefix(s, "github:") || strings.Contains(strings.ToLower(s), "github.com/") {
+	if strings.HasPrefix(s, "github:") {
 		repo, ref, err := normalizeGitHubSource(s)
+		return repo, ref, true, err
+	}
+	if strings.Contains(strings.ToLower(s), "github.com/") {
+		repo, ref, err := normalizeGitHubSource(s)
+		if err == nil {
+			return repo, ref, true, nil
+		}
+		// 形如 github.com/<owner>/<repo>/raw/<ref>/plugin.yml 的社区插件清单地址
+		// 不是仓库根地址，不能按 GitHub 仓库源解析；应继续走远程清单 URL 分支。
+		if strings.HasPrefix(strings.ToLower(s), "http://") || strings.HasPrefix(strings.ToLower(s), "https://") {
+			return "", "", false, nil
+		}
 		return repo, ref, true, err
 	}
 	// owner/repo 简写：仅当它不是已存在的本地目录时才按 GitHub 仓库处理
@@ -302,13 +316,13 @@ func buildCommunityPluginEntry(repo, ref, manifestURL, ymlText, base string) (ma
 	}
 	iconName := str(manifest["icon"])
 	if iconName != "" {
-		if cacheCommunityPluginIcon(id, base, iconName) {
-			entry["icon"] = "/api/plugins/community/icons/" + id
+		if cacheCommunityPluginIcon(repo, id, base, iconName) {
+			entry["icon"] = communityIconURL(repo, id)
 		}
 	} else {
 		for _, name := range []string{"icon.svg", "icon.png"} {
-			if cacheCommunityPluginIcon(id, base, name) {
-				entry["icon"] = "/api/plugins/community/icons/" + id
+			if cacheCommunityPluginIcon(repo, id, base, name) {
+				entry["icon"] = communityIconURL(repo, id)
 				break
 			}
 		}
@@ -364,8 +378,21 @@ func parseCommunityPluginIndex(repo, ref, base, text string) ([]map[string]any, 
 	return out, nil
 }
 
+// communityIconKey 按仓库命名空间生成图标缓存文件名，避免不同来源的同名插件互相覆盖图标。
+func communityIconKey(repo, id string) string {
+	sum := sha256.Sum256([]byte(repo))
+	return hex.EncodeToString(sum[:8]) + "-" + id
+}
+
+func communityIconURL(repo, id string) string {
+	return "/api/plugins/community/icons/" + id + "?repo=" + url.QueryEscape(repo)
+}
+
+// communitySVGActiveContentRe 匹配可能执行脚本或加载外部内容的 SVG 片段。
+var communitySVGActiveContentRe = regexp.MustCompile(`(?i)<\s*(script|foreignobject|iframe|object|embed)\b|\bjavascript:|\bon[a-z]+\s*=`)
+
 // cacheCommunityPluginIcon 抓取社区插件图标并缓存到本地数据目录（供同源路由提供）。
-func cacheCommunityPluginIcon(id, base, rel string) bool {
+func cacheCommunityPluginIcon(repo, id, base, rel string) bool {
 	rel = strings.TrimSpace(rel)
 	if rel == "" || strings.HasPrefix(rel, "/") || strings.Contains(rel, "\\") || strings.Contains(rel, "..") {
 		return false
@@ -382,16 +409,20 @@ func cacheCommunityPluginIcon(id, base, rel string) bool {
 	if err != nil {
 		return false
 	}
+	if ext == ".svg" && communitySVGActiveContentRe.MatchString(text) {
+		return false
+	}
 	dir := DataPath("plugin_sources", "icons")
 	if err := EnsureDir(dir); err != nil {
 		return false
 	}
+	key := communityIconKey(repo, id)
 	for _, e := range []string{".svg", ".png"} {
 		if e != ext {
-			_ = os.Remove(filepath.Join(dir, id+e))
+			_ = os.Remove(filepath.Join(dir, key+e))
 		}
 	}
-	return os.WriteFile(filepath.Join(dir, id+ext), []byte(text), 0o600) == nil
+	return os.WriteFile(filepath.Join(dir, key+ext), []byte(text), 0o600) == nil
 }
 
 // mergeCommunityPlugins 把已连接的 GitHub 插件源合并进插件目录（按插件 id 去重，官方优先）。
@@ -576,14 +607,25 @@ func registerPluginSourceRoutes(a *App) {
 		if !pluginIDRe.MatchString(id) {
 			return NewHTTPError(400, "非法插件 ID")
 		}
+		repo := strings.TrimSpace(r.URL.Query().Get("repo"))
+		if repo != "" && !githubSourceRepoRe.MatchString(repo) {
+			return NewHTTPError(400, "非法插件源仓库")
+		}
+		prefix := id
+		if repo != "" {
+			prefix = communityIconKey(repo, id)
+		}
 		dir := DataPath("plugin_sources", "icons")
 		for _, item := range []struct{ name, mime string }{
-			{id + ".svg", "image/svg+xml"},
-			{id + ".png", "image/png"},
+			{prefix + ".svg", "image/svg+xml"},
+			{prefix + ".png", "image/png"},
 		} {
 			p := filepath.Join(dir, item.name)
 			if Exists(p) {
 				w.Header().Set("Content-Type", item.mime)
+				w.Header().Set("X-Content-Type-Options", "nosniff")
+				// 图标来自外部仓库：禁止 SVG 内脚本执行与外链加载，避免同源存储型 XSS。
+				w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 				http.ServeFile(w, r, p)
 				return nil
 			}

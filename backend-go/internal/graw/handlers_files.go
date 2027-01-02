@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -248,12 +249,67 @@ func filesListHandler(w http.ResponseWriter, r *http.Request) error {
 		parent = UnhostPath(HostDir(sp))
 	}
 	// 主文件夹：供文件管理「样式2」侧栏的「主文件夹」与常用目录（文档/音乐/图片/视频/下载）定位。
-	// 取不到（环境变量缺失等）时下发空串，前端回退到根目录。
-	home := ""
-	if h, err := os.UserHomeDir(); err == nil && h != "" {
-		home = h
-	}
+	// 必须与 path/items 处于同一节点/路径坐标系；取不到时下发空串，前端回退到根目录。
+	home := filesHomeDir()
 	return WriteJSON(w, 200, map[string]any{"path": sp, "parent": parent, "items": items, "home": home})
+}
+
+// filesHomeDir 返回当前节点主文件夹的「视角路径」。
+//   - 远程 SSH 节点：在子节点上查询实际登录用户的 passwd 家目录（而非控制器的 $HOME）；
+//   - 本地容器部署（HOST_ROOT 非空）：优先读宿主机 /etc/passwd 中当前 uid 的家目录，
+//     避免返回容器自身的 HOME；都取不到时再把 os.UserHomeDir 映射回宿主机视角；
+//   - 本机直跑：直接使用 os.UserHomeDir（Windows 下保持原生反斜杠路径）。
+func filesHomeDir() string {
+	if remoteActive() {
+		res := remoteExec(currentNode(), 10*time.Second,
+			`h=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6); [ -n "$h" ] || h="$HOME"; printf '%s' "$h"`, nil)
+		if res.Code == 0 {
+			h := strings.TrimSpace(res.Stdout)
+			if strings.HasPrefix(h, "/") {
+				return path.Clean(h)
+			}
+		}
+		return ""
+	}
+	root := GetConfig().HostRoot
+	if root != "" {
+		if h := passwdHomeForUID(filepath.Join(root, "etc", "passwd"), os.Getuid()); h != "" {
+			return h
+		}
+	}
+	h, err := os.UserHomeDir()
+	if err != nil || h == "" {
+		return ""
+	}
+	if root != "" {
+		h = UnhostPath(HostPath(h))
+	}
+	return h
+}
+
+// passwdHomeForUID 从 passwd 文件内容中按 uid 查出登录用户家目录（POSIX 绝对路径）。
+func passwdHomeForUID(passwdPath string, uid int) string {
+	data, err := os.ReadFile(passwdPath)
+	if err != nil {
+		return ""
+	}
+	want := strconv.Itoa(uid)
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		parts := strings.Split(line, ":")
+		if len(parts) < 7 || parts[2] != want {
+			continue
+		}
+		home := strings.TrimSpace(parts[5])
+		if home == "" || !strings.HasPrefix(home, "/") {
+			return ""
+		}
+		return path.Clean(home)
+	}
+	return ""
 }
 
 func filesRootsHandler(w http.ResponseWriter, r *http.Request) error {

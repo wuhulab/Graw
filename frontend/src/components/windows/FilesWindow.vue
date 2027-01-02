@@ -357,7 +357,7 @@
 
 <script setup>
 // 响应式状态与生命周期钩子
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 // 国际化
 import { useI18n } from 'vue-i18n'
 // 文件管理 API 与字节格式化工具
@@ -388,7 +388,7 @@ const contextMenu = ref({ show: false, x: 0, y: 0, item: null })   // 右键菜�
 const ctxMenuEl = ref(null)      // 右键菜单 DOM（用于打开后按实际尺寸修正位置）
 // 选中态与剪贴板（复刻 Windows：单击选中、Ctrl/Shift 多选、Ctrl+C 复制、Ctrl+V 粘贴、Delete 删除）
 const selected = ref([])         // 当前选中条目路径数组（支持多选）
-const anchorIdx = ref(-1)        // Shift 范围选择锚点（条目在 items 中的下标）
+const anchorIdx = ref(-1)        // Shift 范围选择锚点（条目在当前可见列表中的下标）
 // 拖拽上传状态
 const dragOver = ref(false)      // 是否显示拖拽上传遮罩
 const uploadingFiles = ref([])   // 待批量上传的文件列表（驱动进度条）
@@ -491,6 +491,25 @@ const f2Items = computed(() => {
 const f2Recent = computed(() => {
   const q = f2Searching.value ? f2Search.value.trim().toLowerCase() : ''
   return q ? recentDirs.value.filter(p => p.toLowerCase().includes(q)) : recentDirs.value
+})
+
+// 当前实际渲染的条目顺序：样式1 用原始目录条目；样式2 用过滤+排序后的列表，
+// 「最近」视图不展示目录条目，选择/删除/复制只能作用于当前可见的条目。
+const activeItems = computed(() => {
+  if (isStyle2.value) return recentView.value ? [] : f2Items.value
+  return items.value
+})
+
+// 当前仍处于可见列表中的选中项：防止搜索过滤后误删被隐藏的旧选中项。
+const visibleSelectedPaths = computed(() => {
+  const visible = new Set(activeItems.value.map(x => x.path))
+  return selected.value.filter(p => visible.has(p))
+})
+
+// 过滤/排序/切换样式或进入「最近」后可见集合变化，清空旧选择与范围锚点。
+watch([isStyle2, f2Search, f2Sort, recentView], () => {
+  selected.value = []
+  anchorIdx.value = -1
 })
 
 // 样式2 面包屑：主文件夹下显示「主文件夹 / …」，其余从根 / 盘符开始
@@ -626,7 +645,8 @@ function menuOpenTransfers() {
 // 样式2 条目单击：先关菜单再走通用选中逻辑（支持 Ctrl/Shift 多选）
 function onF2ItemClick(it, e) {
   closeMenus()
-  selectItem(it, items.value.indexOf(it), e)
+  const idx = activeItems.value.findIndex(x => x.path === it.path)
+  if (idx >= 0) selectItem(it, idx, e)
 }
 
 // --- 动作：加载指定目录的文件列表（opts.silent 不弹错、opts.history=false 不写历史） ---
@@ -662,6 +682,8 @@ function goUp() { if (parent.value) load(parent.value) }
 // - Ctrl/Meta+点击：切换该项的选中状态（多选累计）
 // - Shift+点击：从锚点到当前项之间的连续范围全部选中
 function selectItem(it, idx, e) {
+  const list = activeItems.value
+  if (idx < 0 || idx >= list.length) return
   if (e && (e.ctrlKey || e.metaKey)) {
     toggleSelected(it.path)
     return
@@ -669,7 +691,7 @@ function selectItem(it, idx, e) {
   if (e && e.shiftKey && anchorIdx.value >= 0) {
     const from = Math.min(anchorIdx.value, idx)
     const to = Math.max(anchorIdx.value, idx)
-    selected.value = items.value.slice(from, to + 1).map(x => x.path)
+    selected.value = list.slice(from, to + 1).map(x => x.path)
     return
   }
   selected.value = [it.path]
@@ -690,7 +712,8 @@ function isSelected(p) {
 
 // --- 动作：Ctrl+A 全选当前目录 ---
 function selectAll() {
-  selected.value = items.value.map(x => x.path)
+  const list = activeItems.value
+  selected.value = list.map(x => x.path)
   anchorIdx.value = selected.value.length ? 0 : -1
 }
 
@@ -856,7 +879,7 @@ function onContextMenu(e, it) {
   try {
     if (!selected.value.includes(it.path)) {
       selected.value = [it.path]
-      anchorIdx.value = items.value.findIndex(x => x.path === it.path)
+      anchorIdx.value = activeItems.value.findIndex(x => x.path === it.path)
     }
   } catch (err) {
     if (selected.value) selected.value = []
@@ -868,7 +891,7 @@ function onContextMenu(e, it) {
 // 右键/键盘删除等批量操作的对象：右键条目在选中集内则作用于整个选中集，否则仅该条目
 function contextSelection() {
   const it = contextMenu.value.item
-  if (it && selected.value.includes(it.path)) return selected.value.slice()
+  if (it && selected.value.includes(it.path)) return visibleSelectedPaths.value
   return it ? [it.path] : []
 }
 
@@ -892,7 +915,7 @@ function menuCopy() {
 
 // Ctrl+C：复制当前选中集（支持多选一次性复制）
 function onCopySelected() {
-  if (selected.value.length) setClipboard(selected.value.slice(), 'copy')
+  if (visibleSelectedPaths.value.length) setClipboard(visibleSelectedPaths.value, 'copy')
 }
 
 // 计算粘贴目标路径：拼接当前目录与源文件名（沿用当前目录分隔符风格）
@@ -1034,8 +1057,15 @@ function gotoFavorite(f) {
   favOpen.value = false
   // 收藏的是文件时，跳到它所在目录，避免把文件路径当目录列目录报错。
   if (f.is_dir === false) {
-    const idx = f.path.lastIndexOf('/')
-    load(idx > 0 ? f.path.slice(0, idx) : '/')
+    const p = String(f.path || '')
+    const idx = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'))
+    if (idx > 0) {
+      const dir = p.slice(0, idx)
+      // Windows 盘符根目录（C:\file）取父目录时补回分隔符，避免退化成相对盘符。
+      load(/^[A-Za-z]:$/.test(dir) ? dir + p[idx] : dir)
+    } else {
+      load('/')
+    }
     return
   }
   load(f.path)
@@ -1043,7 +1073,7 @@ function gotoFavorite(f) {
 
 async function addCurrentFavorite() {
   try {
-    const r = await filesApi.addFavorite(path.value, path.value.split('/').filter(Boolean).pop() || '/')
+    const r = await filesApi.addFavorite(path.value, baseName(path.value) || '/')
     favorites.value = r.favorites || []
   } catch (e) {
     alert(getApiErrorMessage(e, t))
@@ -1273,9 +1303,10 @@ function onKeyDown(e) {
     e.preventDefault()
     selectAll()
   } else if (e.key === 'Delete' || e.key === 'Backspace') {
-    if (selected.value.length) {
+    const paths = visibleSelectedPaths.value.slice()
+    if (paths.length) {
       e.preventDefault()
-      deletePaths(selected.value.slice())
+      deletePaths(paths)
     }
   }
 }

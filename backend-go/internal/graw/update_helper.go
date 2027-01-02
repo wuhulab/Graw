@@ -42,9 +42,10 @@ type updateHelperConfig struct {
 }
 
 type composeHelperConfig struct {
-	WorkDir     string   `json:"work_dir"`
-	Project     string   `json:"project,omitempty"`
-	ConfigFiles []string `json:"config_files,omitempty"`
+	WorkDir      string   `json:"work_dir"`
+	Project      string   `json:"project,omitempty"`
+	ConfigFiles  []string `json:"config_files,omitempty"`
+	OverrideFile string   `json:"override_file,omitempty"`
 }
 
 type dockerRunHelperConfig struct {
@@ -192,10 +193,51 @@ func commandExitCode(err error) int {
 	return 127
 }
 
+var (
+	composeBaseFileNames     = []string{"compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"}
+	composeOverrideFileNames = []string{"compose.override.yaml", "compose.override.yml", "docker-compose.override.yaml", "docker-compose.override.yml"}
+)
+
+// discoverComposeFiles 在 WorkDir 中按 Docker Compose 默认文件优先级查找基础 compose
+// 文件及可选 override 文件，用于 GRAW_COMPOSE_DIR / 容器缺少 config_files label 的场景。
+func discoverComposeFiles(workDir string) []string {
+	workDir = strings.TrimSpace(workDir)
+	if workDir == "" {
+		return nil
+	}
+	var files []string
+	for _, name := range composeBaseFileNames {
+		p := filepath.Join(workDir, name)
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			files = append(files, p)
+			break
+		}
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	for _, name := range composeOverrideFileNames {
+		p := filepath.Join(workDir, name)
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			files = append(files, p)
+			break
+		}
+	}
+	return files
+}
+
 func runComposeUpdate(cfg *updateHelperConfig, lg *updateLogger) int {
 	pc := cfg.Compose
 	if pc == nil || (pc.WorkDir == "" && len(pc.ConfigFiles) == 0) {
 		lg.logf("compose 更新配置不完整")
+		return 2
+	}
+	files := append([]string{}, pc.ConfigFiles...)
+	if len(files) == 0 && strings.TrimSpace(pc.WorkDir) != "" {
+		files = discoverComposeFiles(pc.WorkDir)
+	}
+	if len(files) == 0 {
+		lg.logf("未找到基础 compose 配置文件（目录：%s），无法执行更新", pc.WorkDir)
 		return 2
 	}
 	bin, prefix := resolveComposeCommand()
@@ -206,8 +248,11 @@ func runComposeUpdate(cfg *updateHelperConfig, lg *updateLogger) int {
 	if pc.WorkDir != "" {
 		baseArgs = append(baseArgs, "--project-directory", pc.WorkDir)
 	}
-	for _, f := range pc.ConfigFiles {
+	for _, f := range files {
 		baseArgs = append(baseArgs, "-f", f)
+	}
+	if override := strings.TrimSpace(pc.OverrideFile); override != "" {
+		baseArgs = append(baseArgs, "-f", override)
 	}
 	runStep := func(label string, extra ...string) int {
 		args := append(append([]string{}, baseArgs...), extra...)

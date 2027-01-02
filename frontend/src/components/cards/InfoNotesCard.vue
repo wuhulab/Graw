@@ -154,11 +154,25 @@ async function loadNote() {
   try { noteContent.value = (await notesApi.get()).content || '' } catch (e) {}   // 读取失败静默，保留空白可继续输入
 }
 let saveTimeout = null   // 防抖句柄，避免每次失焦都重复打接口
+let noteDirty = false    // 是否有尚未发出的备忘录修改（卸载时兜底 flush）
+function sendNote() {
+  notesApi.save(noteContent.value).catch(() => {})   // 保存失败静默，不打断用户
+}
+function flushNote() {
+  if (!noteDirty) return
+  noteDirty = false
+  clearTimeout(saveTimeout)
+  saveTimeout = null
+  sendNote()
+}
 // 失焦防抖保存：300ms 内连续保存合并为一次
 function saveNote() {
+  noteDirty = true
   clearTimeout(saveTimeout)
   saveTimeout = setTimeout(() => {
-    notesApi.save(noteContent.value).catch(() => {})   // 保存失败静默，不打断用户
+    noteDirty = false
+    saveTimeout = null
+    sendNote()
   }, 300)
 }
 
@@ -172,6 +186,7 @@ const noteDraft = ref('')        // 备注编辑草稿
 let noteInputEl = null           // 当前备注输入框 DOM（用于自动聚焦）
 let todoInputEl = null           // 新建待办输入框 DOM（用于自动聚焦）
 let todoSaveTimer = null         // 整表保存防抖句柄
+let todosDirty = false           // 是否有尚未发出的待办修改（卸载时兜底 flush）
 
 // 规范化后端返回的待办条目，避免字段缺失/类型异常导致渲染报错
 function normalizeTodo(raw) {
@@ -192,11 +207,24 @@ async function loadTodos() {
   todosLoaded.value = true
 }
 // 整表保存（200ms 防抖：连续划掉/输入备注合并成一次请求）
+function sendTodos() {
+  const items = todos.value.map((t) => ({ id: t.id, text: t.text, note: t.note || '', done: !!t.done }))
+  todosApi.save(items).catch(() => {})   // 保存失败静默，不打断用户操作
+}
+function flushTodos() {
+  if (!todosDirty) return
+  todosDirty = false
+  clearTimeout(todoSaveTimer)
+  todoSaveTimer = null
+  sendTodos()
+}
 function saveTodos() {
+  todosDirty = true
   clearTimeout(todoSaveTimer)
   todoSaveTimer = setTimeout(() => {
-    const items = todos.value.map((t) => ({ id: t.id, text: t.text, note: t.note || '', done: !!t.done }))
-    todosApi.save(items).catch(() => {})   // 保存失败静默，不打断用户操作
+    todosDirty = false
+    todoSaveTimer = null
+    sendTodos()
   }, 200)
 }
 // 前端生成稳定 id（服务端在缺失/重复时会兜底补发），仅用于列表 key 与操作定位
@@ -290,6 +318,9 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  // 卸载前把防抖中的最后一次编辑立即发出，避免关闭卡片/切换布局时丢数据。
+  flushNote()
+  flushTodos()
   clearTimeout(saveTimeout)
   clearTimeout(todoSaveTimer)
 })

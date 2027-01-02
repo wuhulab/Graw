@@ -377,6 +377,7 @@ func dockerMonitorScanOnce() {
 	now := time.Now()
 	newRecords := []dockerMonitorRecord{}
 	present := map[string]bool{}
+	psOK := false
 
 	// 与 Docker 实时采集一致：后台扫描在只读节点作用域内执行，避免与请求级节点覆盖串台。
 	readNodeScope(func() {
@@ -384,6 +385,7 @@ func dockerMonitorScanOnce() {
 		if res.Code != 0 {
 			return
 		}
+		psOK = true
 		for _, it := range items {
 			stateName := str(it["State"])
 			status := str(it["Status"])
@@ -410,6 +412,11 @@ func dockerMonitorScanOnce() {
 			newRecords = append(newRecords, recs...)
 		}
 	})
+	// docker ps 失败（Docker 暂时不可用/超时）时，present 为空并不代表容器都被删除；
+	// 此时保留原有游标且不落盘，等恢复后按旧游标增量扫描，避免重复记录和重复通知。
+	if !psOK {
+		return
+	}
 
 	// 清理已不在运行列表中的容器游标，避免状态文件无限增长。
 	for id := range state.Containers {
