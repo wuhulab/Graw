@@ -334,7 +334,7 @@ async function addSource() {
   try {
     await pluginApi.addSource(raw)
     sourceInput.value = ''
-    await loadPlugins(true)
+    await loadPlugins()
   } catch (e) {
     pluginError.value = e?.response?.data?.detail || e?.message || String(e)
   } finally {
@@ -350,7 +350,7 @@ async function removeSource(s) {
   pluginError.value = ''
   try {
     await pluginApi.removeSource(s.repo)
-    await loadPlugins(true)
+    await loadPlugins()
   } catch (e) {
     pluginError.value = e?.response?.data?.detail || e?.message || String(e)
   } finally {
@@ -369,7 +369,7 @@ async function installPlugin(p) {
       ? p.manifest_url
       : (String(pluginCatalogSource.value).startsWith('local') ? 'local' : (p.manifest_url || 'local'))
     await pluginApi.install({ id: p.id, source: src, panel_url: window.location.origin })
-    await loadPlugins(true)
+    await loadPlugins()
     await loadPluginModules(true)
   } catch (e) {
     pluginError.value = e?.response?.data?.detail || e?.message || String(e)
