@@ -305,6 +305,7 @@ server: {
 
 - Afdian: <https://afdian.com/a/shunianssy>
 - Rainyun (спонсор, недорогие серверы): <https://www.rainyun.com/NjQwNjg5_>
+- Resource Station (спонсор, каталог сетевого диска: ПО / системные образы / электронные книги / обои): <https://resource-station.shunx.top/>
 
 ## License
 

@@ -305,6 +305,7 @@ server: {
 
 - 愛發電：<https://afdian.com/a/shunianssy>
 - 雨雲（贊助商，便宜伺服器）：<https://www.rainyun.com/NjQwNjg5_>
+- 資源站（贊助商，軟體 / 系統鏡像 / 電子書 / 桌布網盤目錄）：<https://resource-station.shunx.top/>
 
 ## License
 

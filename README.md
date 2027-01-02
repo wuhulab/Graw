@@ -20,7 +20,7 @@
 
 Fai  [fai.shunx.top](https://fai.shunx.top/)  便宜可靠，诚信的ai中转路由
 
-暂时没有赞助者
+资源站  [resource-station.shunx.top](https://resource-station.shunx.top/)  [赞助商] 软件、系统镜像、电子书与壁纸的网盘资源目录
 
 ---
 
@@ -66,6 +66,7 @@ Fai  [fai.shunx.top](https://fai.shunx.top/)  便宜可靠，诚信的ai中转�
 | 官网 | <https://graw.shunx.top/> |
 | 问题反馈 | <https://github.com/wuhulab/Graw/issues/new/choose> |
 | 捐赠支持 | <https://afdian.com/a/shunianssy> |
+| 赞助商（资源站） | <https://resource-station.shunx.top/> |
 
 ## 界面预览
 
@@ -486,6 +487,7 @@ server: {
 
 - 爱发电：<https://afdian.com/a/shunianssy>
 - 雨云（赞助商，便宜服务器）：<https://www.rainyun.com/NjQwNjg5_>
+- 资源站（赞助商，软件 / 系统镜像 / 电子书 / 壁纸网盘目录）：<https://resource-station.shunx.top/>
 
 ## License
 

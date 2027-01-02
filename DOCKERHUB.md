@@ -1,6 +1,6 @@
 # Graw
 
-**Graw** is an open-source, self-hosted **server management panel** with a desktop-like UI — real-time monitoring, Docker & App Store, websites, databases, web terminal and multi-node management in one panel. Built with Vue 3 + FastAPI.
+**Graw** is an open-source, self-hosted **server management panel** with a desktop-like UI — real-time monitoring, Docker & App Store, websites, databases, web terminal and multi-node management in one panel. Built with Vue 3 + Go.
 
 ![Graw — desktop-like server management panel](https://graw.shunx.top/assets/graw-hero.jpg)
 
@@ -119,6 +119,10 @@ Supported architectures: `linux/amd64`, `linux/arm64`.
 - **Documentation:** [docs/](https://github.com/wuhulab/Graw/tree/main/docs)
 - **Issues & feedback:** [github.com/wuhulab/Graw/issues](https://github.com/wuhulab/Graw/issues/new/choose)
 - **Changelog:** [CHANGELOG.md](https://github.com/wuhulab/Graw/blob/main/CHANGELOG.md)
+
+## Sponsor
+
+- [Resource Station](https://resource-station.shunx.top/) — netdisk directory of software, OS images, e-books and wallpapers (external sponsored site)
 
 ## License
 

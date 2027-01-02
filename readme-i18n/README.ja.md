@@ -303,6 +303,7 @@ Graw がお役に立てば、ぜひ作者にコーヒーをご馳走してくだ
 
 - 愛発電（Afdian）：<https://afdian.com/a/shunianssy>
 - 雨云（スポンサー、格安サーバー）：<https://www.rainyun.com/NjQwNjg5_>
+- Resource Station（スポンサー、ソフトウェア / OS イメージ / 電子書籍 / 壁紙のネットディスク目録）：<https://resource-station.shunx.top/>
 
 ## License
 

@@ -305,6 +305,7 @@ Wenn Graw Ihnen geholfen hat, sind Sie herzlich eingeladen, dem Autor einen Kaff
 
 - Afdian (爱发电): <https://afdian.com/a/shunianssy>
 - RainYun (雨云, Sponsor, günstige Server): <https://www.rainyun.com/NjQwNjg5_>
+- Resource Station (Sponsor, Netzlaufwerk-Verzeichnis für Software / Systemabbilder / E-Books / Hintergrundbilder): <https://resource-station.shunx.top/>
 
 ## License
 

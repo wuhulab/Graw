@@ -305,6 +305,7 @@ Se Graw helpis vin, vi estas bonvena pagi tason da kafo al la aŭtoro ☕
 
 - Afdian (爱发电): <https://afdian.com/a/shunianssy>
 - RainYun (雨云, sponsoranto, malmultekostaj serviloj): <https://www.rainyun.com/NjQwNjg5_>
+- Resource Station (sponsoro, retdiska dosierujo por programaro / sistemaj bildoj / bitlibroj / ekranpaperoj): <https://resource-station.shunx.top/>
 
 ## License
 

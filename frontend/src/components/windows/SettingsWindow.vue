@@ -621,6 +621,24 @@
             <span class="about-url">{{ l.url }}</span>
           </a>
         </div>
+        <!-- 赞助商推广位：明确标注「赞助商」，外链新窗口打开（rel=noopener 防钓鱼） -->
+        <div class="sponsor-card">
+          <div class="sponsor-head">
+            <span class="sponsor-tag">{{ $t('settings.about.sponsorTag') }}</span>
+            <span class="sponsor-name">{{ $t('settings.about.sponsorResourceName') }}</span>
+          </div>
+          <div class="sponsor-desc">{{ $t('settings.about.sponsorResourceDesc') }}</div>
+          <a
+            class="about-link"
+            href="https://resource-station.shunx.top/"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="https://resource-station.shunx.top/"
+          >
+            <span class="about-name">{{ $t('settings.about.sponsorResourceOpen') }}</span>
+            <span class="about-url">resource-station.shunx.top</span>
+          </a>
+        </div>
       </div>
     </div>
     </div>
@@ -1992,5 +2010,39 @@ input:focus {
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 60%;
+}
+/* 赞助商推广位：中性色卡片 + 选中蓝链接，遵守全站字体颜色约束 */
+.sponsor-card {
+  margin-top: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--g-surface-muted);
+  border: 1px solid var(--g-border-soft);
+  border-radius: 10px;
+}
+.sponsor-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sponsor-tag {
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--g-text-selected);
+  border: 1px solid var(--g-border-soft);
+  border-radius: 4px;
+}
+.sponsor-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--g-text);
+}
+.sponsor-desc {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--g-text-muted);
 }
 </style>

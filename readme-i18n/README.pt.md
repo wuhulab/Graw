@@ -305,6 +305,7 @@ Se o Graw for útil para você, pague um café ao autor ☕
 
 - Afdian: <https://afdian.com/a/shunianssy>
 - Rainyun (patrocinador, servidores baratos): <https://www.rainyun.com/NjQwNjg5_>
+- Resource Station (patrocinador, diretório de armazenamento em nuvem para software / imagens de sistema / e-books / papéis de parede): <https://resource-station.shunx.top/>
 
 ## License
 
