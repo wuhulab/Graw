@@ -926,6 +926,7 @@ func proxyToAgent(w http.ResponseWriter, r *http.Request, node map[string]any, i
 var proxyUserSafe = map[string][]string{
 	"/api/system": {"GET"},
 	"/api/notes":  {"GET"},
+	"/api/todos":  {"GET"},
 	"/api/tamper": {"GET"},
 }
 

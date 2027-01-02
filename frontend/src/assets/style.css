@@ -169,7 +169,9 @@ button {
   outline: 1px solid rgba(255, 255, 255, 0.4);
 }
 
-/* 快捷方式右键菜单：隐藏 / 固定到任务栏（桌面顶层的独立浮层） */
+/* 快捷方式右键菜单：隐藏 / 固定到任务栏（桌面顶层的独立浮层）。
+   不要加 backdrop-filter：菜单底色本身已近似不透明（96%~98%），
+   而毛玻璃层在缩放 / 高分屏下会连同菜单文字与图标一起栅格化，导致文字明显发虚。 */
 .shortcut-menu {
   position: fixed;
   z-index: 10001;
@@ -179,8 +181,6 @@ button {
   border: 1px solid var(--g-border, rgba(0, 0, 0, 0.1));
   border-radius: 10px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
-  backdrop-filter: saturate(180%) blur(30px);
-  -webkit-backdrop-filter: saturate(180%) blur(30px);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -290,10 +290,14 @@ button {
 }
 
 /* Dock (replaces taskbar) */
+/* Dock 底栏：用左右留白 + 自动外边距居中，避免 transform: translateX(-50%)
+   在小数像素宽度下把底栏与弹出的开始菜单整体偏移到半像素，造成字体发虚。 */
 .taskbar {
   position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  margin-left: auto;
+  margin-right: auto;
   bottom: 12px;
   height: 64px;
   padding: 6px 10px;
@@ -307,7 +311,7 @@ button {
   align-items: center;
   gap: 4px;
   z-index: 9000;
-  width: auto;
+  width: fit-content;
   max-width: calc(100% - 40px);
 }
 
@@ -441,6 +445,8 @@ button {
   color: var(--g-text-selected);
 }
 
+/* 开始菜单：同样去掉 backdrop-filter（底色 96%~98% 不透明，毛玻璃几乎无收益），
+   否则菜单文字 / 图标会被合成层重采样而发虚；同时底栏已不再使用 transform 居中。 */
 .start-menu {
   position: absolute;
   bottom: 76px;
@@ -450,8 +456,6 @@ button {
   border: 1px solid var(--g-border, rgba(0, 0, 0, 0.08));
   border-radius: 12px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
-  backdrop-filter: saturate(180%) blur(28px);
-  -webkit-backdrop-filter: saturate(180%) blur(28px);
   padding: 6px;
   z-index: 9100;
   user-select: none;

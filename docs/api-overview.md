@@ -132,6 +132,7 @@ ws://<host>/api/system/ws?token=<JWT>
 | `/api/health` | 公开 | — | 健康检查与版本 |
 | `/api/system` | 端点内 `PROTECTED` + WS `?token=` | — | CPU / 内存 / 磁盘 / 网络 / 负载、历史指标、实时流 |
 | `/api/notes` | `PROTECTED`（写操作内部 require_admin） | — | 备忘录 |
+| `/api/todos` | `PROTECTED`（写操作内部 require_admin） | — | 待办事项（桌面卡片「待办」标签页） |
 | `/api/docker` | `ADMIN` | — | 容器与镜像管理 |
 | `/api/dockervolumes` | `ADMIN` | — | 数据卷管理 |
 | `/api/containeredit` | `ADMIN` | — | 容器资源与端口编辑 |
@@ -228,7 +229,7 @@ graph TD
 
 另有两点必须知道：
 
-1. **代理前先在主面板本地鉴权**，等价于业务路由的依赖链。非管理员仅允许代理只读路径（`GET /api/system`、`GET /api/notes`、`GET /api/tamper`），其余返回 403；未认证返回 401。原因是代理会附带子节点 agent 的管理员 JWT，不能因「子节点会自己鉴权」而放松。
+1. **代理前先在主面板本地鉴权**，等价于业务路由的依赖链。非管理员仅允许代理只读路径（`GET /api/system`、`GET /api/notes`、`GET /api/todos`、`GET /api/tamper`），其余返回 403；未认证返回 401。原因是代理会附带子节点 agent 的管理员 JWT，不能因「子节点会自己鉴权」而放松。
 2. 代理内部会把请求头 `Authorization` 替换为子节点的 JWT，并保留原路径与查询串；代理失败返回 **502**（错误详情只记日志，不回传）。
 
 ## 8. 统一错误返回

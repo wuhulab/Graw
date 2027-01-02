@@ -107,7 +107,7 @@ Graw/
 | `/api/auth` | 登录/当前用户/改密/用户管理/OAuth2.0（`/oauth/status|start|callback|exchange|config`） | 登录/管理员（公开登录与 OAuth 回调；配置需完整管理员） |
 | `/api/agent` | 子节点 Agent 机器间鉴权（`/issue` 换 JWT、`/cfg` 收取模式配置） | 成对密钥（`/cfg` 内部要求管理员） |
 | `/api/system` | CPU/内存/磁盘/网络/负载 + WS 实时流 | 端点内自行鉴权（WS 用 `?token=`） |
-| `/api/notes` | 备忘录 CRUD | PROTECTED（登录即可；写操作为管理员） |
+| `/api/notes` `/api/todos` | 备忘录 / 待办事项读写（`data/notes.json`、`data/todos.json`） | PROTECTED（登录即可；写操作为管理员） |
 | `/api/docker` `/api/dockervolumes` `/api/containeredit` | Docker 容器/镜像/卷/编辑 | ADMIN |
 | `/api/process` `/api/disks` `/api/files` `/api/recycle` | 进程 / 磁盘 / 文件管理 / 回收站 | ADMIN |
 | `/api/terminal` | WebSocket 终端（paramiko） | 处理函数内 `?token=` + 强制管理员 |

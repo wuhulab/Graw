@@ -284,7 +284,7 @@ flowchart TD
 
 1. **remote_cap 门控（SSH 远端节点，无 Agent）**：`remote_cap.LOCAL_PREFIX` 里明确列了 `/api/sites`、`/api/waf`、`/api/webmode`、`/api/webstats`、`/api/rewrite`、`/api/sitesopts`，属于 **local 类**。当前节点是 SSH 远端且无 Agent 时，`remote_capability_guard` 中间件直接 403，提示「该功能仅本机节点可用」。原因很直白：这些配置和站点数据都存在面板本机 `data/*.json`，对一台没装 Agent 的裸服务器没有意义。
 2. **Agent 代理（远程子节点，有 Agent）**：`main.py` 的 `_AGENT_PROXY_EXCLUDE_PREFIX` 排除的是 `/api/auth`、`/api/nodes`、`/api/terminal`、`/api/agent`、`/api/ui`、`/api/shunx`、`/api/health`、`/api/batch`、`/api/gitdeploy`、`/api/portforward`——**不含** `/api/sites`、`/api/waf` 等。所以当当前节点是「已配置 Agent 的远程子节点」时，这些请求会在最外层中间件就被**代理到子节点执行**，于是子节点自己的 `sites.json`、自己的 nginx、自己的 `data/config_snapshots/` 生效，local 门控根本轮不到（`agent_proxy_middleware` 是最外层，代理成功就直接返回）。
-   - 代理前必须先在本面板完成鉴权（`_proxy_auth_guard`），且只有非管理员白名单 `_PROXY_USER_SAFE`（`/api/system`、`/api/notes`、`/api/tamper`）里的路径允许非管理员通过——站点 / WAF 是管理员级，非管理员一律拦下。
+   - 代理前必须先在本面板完成鉴权（`_proxy_auth_guard`），且只有非管理员白名单 `_PROXY_USER_SAFE`（`/api/system`、`/api/notes`、`/api/todos`、`/api/tamper`）里的路径允许非管理员通过——站点 / WAF 是管理员级，非管理员一律拦下。
    - 请求级节点覆盖靠 `X-Graw-Node` 头（统一面板按窗口聚焦节点下发）。
    - WebSocket 升级请求不代理（本模块没有 WS，但同链路的 metrics/tamper 由主面板承担）。
 

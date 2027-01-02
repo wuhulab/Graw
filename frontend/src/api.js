@@ -343,6 +343,12 @@ export const notesApi = {
   save: (content) => api.post('/notes', { content }).then(r => r.data)
 }
 
+// 待办事项（卡片「待办」标签页）：整表读取与覆盖保存，条目结构见后端 handlers_notes.go
+export const todosApi = {
+  list: () => api.get('/todos').then(r => r.data),
+  save: (items) => api.post('/todos', { items }).then(r => r.data)
+}
+
 export const sitesApi = {
   list: () => api.get('/sites/list').then(r => r.data),
   create: (body) => api.post('/sites/create', body).then(r => r.data),
