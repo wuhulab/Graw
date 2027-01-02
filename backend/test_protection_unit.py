@@ -198,7 +198,7 @@ def test_evaluate_container_dispatch():
         check("自定义镜像探测无结果跳过", w is None)
 
     # 7) 回归：容器存在持久挂载（/config）但 SQLite 文件实际在别处（容器可写层 /data）
-    #    -> 不得判定为「已映射」(safe)，必须保持 danger（修复 1Panel-new-api 类误判）
+    #    -> 不得判定为「已映射」(safe)，必须保持 danger（修复外部面板 new-api 类误判）
     with mock.patch.object(protection, "_detect_sqlite_in_container", return_value=["/data/app.db"]):
         w = protection._evaluate_container(cid, name, "myapp:v1", status, [_mount("volume", "myvol", "/config")], "cli", None)
         check("sqlite 不在持久挂载下 -> danger（修复误判）", w is not None and w["level"] == "danger", f"w={w and w['level']}")
@@ -234,14 +234,14 @@ def test_scan_docker_parses_fields():
     docker_ps = [
         {
             "ID": "809ec1ad039a",
-            "Names": "1panel-openresty",  # docker: 字符串而非数组
-            "Image": "1panel/openresty:1.31",
+            "Names": "vendor-openresty",  # docker: 字符串而非数组
+            "Image": "vendor/openresty:1.31",
             "Status": "Up 2 hours",
             "Ports": "",
             "CreatedAt": "2026-08-21 19:18:34 +0800 CST",
         }
     ]
-    docker_inspect = [{"Id": "809ec1ad039a", "Name": "1panel-openresty", "Mounts": []}]
+    docker_inspect = [{"Id": "809ec1ad039a", "Name": "vendor-openresty", "Mounts": []}]
 
     calls = {"n": 0}
 

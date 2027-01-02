@@ -33,15 +33,14 @@ _LOG_CANDIDATES = [
     "/var/log/nginx/openresty/access.log",
     "/usr/local/openresty/nginx/logs/access.log",
     "/usr/local/nginx/logs/access.log",
-    # 1Panel：openresty（Docker）容器挂载到宿主的全局访问日志
-    "/opt/1panel/apps/openresty/openresty/log/access.log",
     "/var/log/httpd/access_log",
 ]
 
-# 目录/通配日志候选：1Panel 站点级访问日志（每个站点一个文件）等需要 glob 展开
+# 目录/通配日志候选：外部面板容器化 OpenResty 的全局/站点级访问日志等需要 glob 展开
 _EXT_LOG_GLOBS = [
-    "/opt/1panel/www/sites/*/log/access.log",
-    "/opt/1panel/wwwlogs/*.log",
+    "/opt/*/apps/openresty/openresty/log/access.log",
+    "/opt/*/www/sites/*/log/access.log",
+    "/opt/*/wwwlogs/*.log",
 ]
 
 # 单文件最多处理的字节数（约 200MB），防止超大日志拖垮后端
@@ -170,7 +169,7 @@ def _read_tail(path: str, max_bytes: int = _MAX_BYTES) -> List[str]:
 def _discover_logs() -> List[str]:
     """探测可用的访问日志路径（宿主机视角）。
 
-    固定候选逐项 `isfile` 探测；目录/通配候选（如 1Panel 站点级日志）
+    固定候选逐项 `isfile` 探测；目录/通配候选（如外部面板站点级日志）
     用 glob 展开后拼接，统一去重保序。
     """
     found = []
@@ -322,11 +321,16 @@ def _analyze_sync(log_path: str, days: int, domain: str) -> dict:
         found = _discover_logs()
         d = _sanitize_domain(domain)
         if d:
-            site_log = host_path(f"/opt/1panel/www/sites/{d}/log/access.log")
-            if os.path.isfile(site_log):
-                # 站点级日志已限定该域名（首字段无 vhost host），置空 domain 避免再按 host 过滤把数据排空
-                found = [site_log]
-                domain = ""
+            import glob as _glob
+
+            for site_log in _glob.glob(
+                host_path(f"/opt/*/www/sites/{d}/log/access.log")
+            ) or []:
+                if os.path.isfile(site_log):
+                    # 站点级日志已限定该域名（首字段无 vhost host），置空 domain 避免再按 host 过滤把数据排空
+                    found = [site_log]
+                    domain = ""
+                    break
         if not found:
             raise HTTPException(
                 status_code=400,

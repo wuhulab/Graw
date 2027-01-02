@@ -1170,7 +1170,6 @@ export default {
     statusRunning: 'ḥr jrt (运行中)',
     statusFailed: 'nn ḫpr (失败)',
     statusCompleted: 'jw ḥtp (已完成)',
-    liveUpdate: 'jwt-ḥr m-ꜥ (实时更新)',
     waitingOutput: 'ḥr sḏm ḫrw (等待输出)',
     appLabel: 'jꜣwt (应用)',
     containerLabel: 'jw-ḥꜣt (容器)',

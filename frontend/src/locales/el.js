@@ -1164,7 +1164,6 @@ export default {
     statusRunning: 'Σε λειτουργία',
     statusFailed: 'Αποτυχία',
     statusCompleted: 'Ολοκληρώθηκε',
-    liveUpdate: 'Ενημέρωση σε πραγματικό χρόνο',
     waitingOutput: 'Αναμονή εξόδου',
     appLabel: 'Εφαρμογή',
     containerLabel: 'Κοντέινερ',

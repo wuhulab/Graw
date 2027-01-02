@@ -1,6 +1,6 @@
 # Graw
 
-Un panel de administración de servidores basado en web, con un diseño de interacción «tipo sistema operativo de escritorio» (ventanas, barra de tareas, accesos directos) e integrando un modo de panel estándar al estilo 1Panel. El frontend usa Vue 3 + Vite y el backend, Go (directorio `backend-go/`, backend predeterminado); la implementación antigua en Python/FastAPI se conserva en `backend/`.
+Un panel de administración de servidores basado en web, con un diseño de interacción «tipo sistema operativo de escritorio» (ventanas, barra de tareas, accesos directos) e integrando un modo de panel estándar. El frontend usa Vue 3 + Vite y el backend, Go (directorio `backend-go/`, backend predeterminado); la implementación antigua en Python/FastAPI se conserva en `backend/`.
 
 Además del equipo local, Graw puede integrar otras máquinas como «nodos hijo» en un único panel mediante un **túnel Agent + claves de acceso emparejadas**: cambia de máquina en un solo lugar y administra los contenedores, sitios, archivos, terminal y cortafuegos de varios servidores.
 
@@ -88,10 +88,10 @@ Significado de cada parámetro (todos necesarios para que el panel administre el
 ## Características
 
 - **Sistema de cuentas y permisos** — inicio de sesión con JWT, roles (administrador/usuario normal), gestión de cuentas, cambio forzado de contraseña, registro de inicios de sesión, gestión de sesiones en línea (en línea según la vigencia del token y la última actividad)
-- **Dos modos de interfaz** — modo escritorio (ventanas/barra de tareas/accesos directos, con arrastrar y maximizar/minimizar) y modo de panel estándar al estilo 1Panel (menú lateral agrupado + pestañas)
+- **Dos modos de interfaz** — modo escritorio (ventanas/barra de tareas/accesos directos, con arrastrar y maximizar/minimizar) y modo de panel estándar (menú lateral agrupado + pestañas)
 - **Gestión de múltiples nodos** — el panel principal integra nodos hijo mediante túnel Agent + claves de acceso emparejadas; admite despliegue de claves SSH, cambio de host a nivel de petición y control de capacidades de los nodos hijo remotos
 - **Monitorización del sistema en tiempo real** — CPU, memoria, disco, red y carga, con datos y gráficos en tiempo real vía WebSocket y consulta de métricas históricas
-- **Gestión de sitios web** — CRUD de hosts virtuales Nginx / OpenResty / Apache, inicio/parada, generación y consulta de la configuración; convivencia con 1Panel/OpenResty y descubrimiento automático de sitios externos
+- **Gestión de sitios web** — CRUD de hosts virtuales Nginx / OpenResty / Apache, inicio/parada, generación y consulta de la configuración; convivencia con OpenResty y descubrimiento automático de sitios externos
 - **WAF y mejoras del sitio** — cortafuegos de aplicaciones web, pseudostática/rewrite, caché y configuración avanzada del sitio, estadísticas del sitio
 - **Gestión de bases de datos** — conexiones MySQL / MariaDB / Redis / PostgreSQL / MongoDB, exploración de bases y tablas, ejecución de SQL / comandos Redis, análisis de consultas lentas
 - **Gestión de Docker** — ver contenedores e imágenes, iniciar, detener, registros y estadísticas de recursos; compatible con el formato de salida de docker y podman

@@ -146,7 +146,7 @@ class PodmanJsonParseTest(unittest.TestCase):
 
     def test_docker_single_container(self):
         """docker ps 单容器输出为单行 JSON 对象 → 应解析为单元素 list，而非报 str.get。"""
-        single = '{"Id":"abcd","Names":["openresty"],"Status":"Up 1 hour","Image":"1panel/openresty:1.31","Ports":"","Created":"x"}\n'
+        single = '{"Id":"abcd","Names":["openresty"],"Status":"Up 1 hour","Image":"vendor/openresty:1.31","Ports":"","Created":"x"}\n'
         with mock.patch.object(docker_api, "_run", return_value=(0, single, "")):
             arr = docker_api._podman_json(["ps", "-a", "--format", "json"])
         self.assertIsInstance(arr, list)

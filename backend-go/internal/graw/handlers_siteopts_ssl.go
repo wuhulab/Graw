@@ -945,7 +945,6 @@ var accessLogCandidates = []string{
 	"/var/log/nginx/openresty/access.log",
 	"/usr/local/openresty/nginx/logs/access.log",
 	"/usr/local/nginx/logs/access.log",
-	"/opt/1panel/apps/openresty/openresty/log/access.log",
 	"/var/log/httpd/access_log",
 }
 
@@ -958,7 +957,12 @@ func discoverAccessLogs() []string {
 			found = append(found, p)
 		}
 	}
-	globs := []string{"/opt/1panel/www/sites/*/log/access.log", "/opt/1panel/wwwlogs/*.log"}
+	// 外部面板兼容布局：容器化 OpenResty 全局日志、站点级日志与聚合日志目录。
+	globs := []string{
+		"/opt/*/apps/openresty/openresty/log/access.log",
+		"/opt/*/www/sites/*/log/access.log",
+		"/opt/*/wwwlogs/*.log",
+	}
 	for _, g := range globs {
 		matches, _ := filepath.Glob(HostPath(g))
 		for _, m := range matches {
@@ -981,13 +985,15 @@ func registerWebStatsRoutes(a *App) {
 			days = 7
 		}
 		if path == "" {
-			// 指定域名且存在 1Panel 站点级日志时优先使用它（日志已限定该域名，
+			// 指定域名且存在外部面板站点级日志时优先使用它（日志已限定该域名，
 			// 置空 domain 避免再按 host 过滤把无 vhost 字段的行全部排空）。
 			if d := sanitizeWebDomain(domain); d != "" {
-				siteLog := "/opt/1panel/www/sites/" + d + "/log/access.log"
-				if Exists(HostPath(siteLog)) {
-					path = siteLog
-					domain = ""
+				for _, g := range []string{"/opt/*/www/sites/" + d + "/log/access.log"} {
+					if matches, _ := filepath.Glob(HostPath(g)); len(matches) > 0 {
+						path = UnhostPath(matches[0])
+						domain = ""
+						break
+					}
 				}
 			}
 		}

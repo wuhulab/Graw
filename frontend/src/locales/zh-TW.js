@@ -892,7 +892,6 @@ export default {
     statusRunning: '執行中',
     statusFailed: '失敗',
     statusCompleted: '已完成',
-    liveUpdate: '即時更新',
     waitingOutput: '等待輸出',
     appLabel: '應用程式',
     containerLabel: '容器',

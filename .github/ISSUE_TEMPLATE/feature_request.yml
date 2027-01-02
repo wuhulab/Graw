@@ -32,4 +32,4 @@ body:
     id: reference
     attributes:
       label: 参考实现
-      description: 同类面板（1Panel / 宝塔 / Cockpit 等）中类似功能的截图或链接
+      description: 同类面板（宝塔 / Cockpit 等）中类似功能的截图或链接

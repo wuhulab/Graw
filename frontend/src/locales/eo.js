@@ -838,7 +838,6 @@ export default {
     statusRunning: 'Rulanta',
     statusFailed: 'Malsukcesis',
     statusCompleted: 'Finita',
-    liveUpdate: 'Realtempa ĝisdatigo',
     waitingOutput: 'Atendante eligon',
     appLabel: 'Apliko',
     containerLabel: 'Ujo',

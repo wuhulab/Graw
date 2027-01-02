@@ -603,7 +603,7 @@ export default {
     saveFailed: 'ᛁᚴᛁ ᛘᛅᚴᛏ ᚴᛁᛦᛘᛅ (保存失败：{error}/eigi má geyma)',
     daysInvalid: 'ᛏᛅᚴᛅᚱ 1-365 (保留天数需为 1-365 的整数/dagar 1-365)',
   },
-  // 标准面板模式（1Panel 式侧边栏布局）界面文案
+  // 标准面板模式（侧边栏布局）界面文案
   panel: {
     home: 'ᚼᛁᛁᛘ (主页/heim)',
     toggleSidebar: 'ᚠᛁᛚᛅ ᛁᚦᛅ ᛋᛦᚾᛅ ᚼᛚᛁᚦᛅᚱᛋᛏᛁᚴᚢ (收起 / 展开侧边栏/fela eða sýna hliðarstiku)',
@@ -1203,7 +1203,6 @@ export default {
     statusRunning: 'ᚱᛁᚾᚾᛅᚾᛏᛁ (运行中/rinnandi)',
     statusFailed: 'ᛒᚱᛅᛋᛏ (失败/brast)',
     statusCompleted: 'ᛚᚢᚴᛁᚦ (已完成/lokið)',
-    liveUpdate: 'ᚢᛒᚠᛁᚱᛁᚱ ᚾᚢ (实时更新/uppfærir nú)',
     waitingOutput: 'ᛒᛁᚦᚱ ᚢᛏᛋᚴᚱᛁᚠᛏᛅᚱ (等待输出/bíðr útskriftar)',
     appLabel: 'ᚠᚢᚱᚱᛁᛏ (应用/forrit)',
     containerLabel: 'ᚴᛁᚱ (容器/ker)',
@@ -1698,9 +1697,9 @@ Graw 社区应用商店（以下简称"本商店"）是由 ShunX 公益母团队
     shortcutLabelColor: 'ᛚᛁᛏᚱ ᛋᛏᛅᚠᛅ ᛒᚢᚱᚦᚠᚢᚱᚱᛁᛏᛅ (桌面应用文字颜色/litr stafa borðforrits)',
     shortcutLabelStroke: 'ᛋᚢᚦᚱᛚᛁᚾᛁ ᛋᛏᛅᚠᛅ ᛒᚢᚱᚦᚠᚢᚱᚱᛁᛏᛅ (桌面应用文字添加黑边/suðrlíni stafa borðforrits)',
     shortcutLabelStrokeHint: 'ᛋᛏᛅᚠᛁᚱ ᛘᛁᚦ ᛋᚢᚦᚱᛚᛁᚾᛁ (开启后文字带黑色描边，在浅色壁纸上更清晰。/stafir með suðrlíni)',
-    // 标准面板模式（1Panel 式侧边栏布局）
+    // 标准面板模式（侧边栏布局）
     panelModeTitle: 'ᛋᛏᛅᚾᛏᛅᚱᛏ ᛋᛏᛦᚱᚾᛒᚢᚱᚦᛋᚼᛅᛏᛏᚱ (标准面板模式/standard stjórnborðsháttr)',
-    panelModeHint: 'ᛋᛏᛦᚱᚾᛒᚢᚱᚦ ᛋᚴᛁᛈᛏᛁᛋ ᛁ ᚼᛚᛁᚦᛅᚱᛋᛏᛁᚴᚢᚼᛅᛏᛏ (启用后界面切换为 1Panel 式侧边栏布局，替代桌面/窗口系统，即改即生效。/stjórnborð skiptisk í hliðarstiku)',
+    panelModeHint: 'ᛋᛏᛦᚱᚾᛒᚢᚱᚦ ᛋᚴᛁᛈᛏᛁᛋ ᛁ ᚼᛚᛁᚦᛅᚱᛋᛏᛁᚴᚢᚼᛅᛏᛏ (启用后界面切换为标准面板式侧边栏布局，替代桌面/窗口系统，即改即生效。/stjórnborð skiptisk í hliðarstiku)',
     panelMode: 'ᚢᛁᚱᚴᛁᛅ ᛋᛏᛦᚱᚾᛒᚢᚱᚦᛋᚼᛅᛏᛏ (启用面板模式/virkja stjórnborðshátt)',
     panelModeOn: 'ᚢᛁᚱᚴᛏ (已启用/virkt)',
     panelModeOff: 'ᛁᚴᛁ ᚢᛁᚱᚴᛏ (未启用/ekki virkt)',

@@ -1163,7 +1163,6 @@ export default {
     statusRunning: 'Ag rith',
     statusFailed: 'Theip',
     statusCompleted: 'Críochnaithe',
-    liveUpdate: 'Nuashonrú beo',
     waitingOutput: 'Ag fanacht ar aschur',
     appLabel: 'Feidhmchlár',
     containerLabel: 'Coimeádán',

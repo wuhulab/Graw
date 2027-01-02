@@ -1165,7 +1165,6 @@ export default {
     statusRunning: 'شغّال',
     statusFailed: 'فشل',
     statusCompleted: 'خلص',
-    liveUpdate: 'تحديث مباشر',
     waitingOutput: 'بانتظار الخرج',
     appLabel: 'التطبيق',
     containerLabel: 'الحاوية',

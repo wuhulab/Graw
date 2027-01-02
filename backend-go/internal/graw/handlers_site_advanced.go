@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// 站点高级配置：把 1Panel 站点详情页里的常用能力收拢到 site["advanced"]。
+// 站点高级配置：把外部面板站点详情页里的常用能力收拢到 site["advanced"]。
 // 数据仍保存在 data/sites.json，生成 nginx 配置时由 nginxSiteConfig 统一注入。
 //
 // 覆盖能力：

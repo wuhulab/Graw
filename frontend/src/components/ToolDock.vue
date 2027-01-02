@@ -200,14 +200,6 @@ function statusOf(id) {
   if (s === 'connecting' || s === 'reconnecting') return 'warn'
   return ''
 }
-function statusLabel(id) {
-  const s = statusMap[id]
-  if (s === 'connecting') return t('toolDock.connecting')
-  if (s === 'reconnecting') return t('toolDock.reconnecting')
-  if (s === 'connected') return t('toolDock.connected')
-  return ''
-}
-
 // --- 浮窗开关与拖动 ---
 const open = ref(false)
 const panelEl = ref(null)

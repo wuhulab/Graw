@@ -1,6 +1,6 @@
 # Graw
 
-Un panneau d'administration de serveurs basé sur le Web, adoptant une conception d'interaction « type système d'exploitation de bureau » (fenêtres, barre des tâches, raccourcis du bureau) et intégrant également un mode panneau standard de style 1Panel. Le frontend utilise Vue 3 + Vite, le backend Go (répertoire `backend-go/`, backend par défaut) ; l'ancienne implémentation Python/FastAPI reste dans `backend/`.
+Un panneau d'administration de serveurs basé sur le Web, adoptant une conception d'interaction « type système d'exploitation de bureau » (fenêtres, barre des tâches, raccourcis du bureau) et intégrant également un mode panneau standard. Le frontend utilise Vue 3 + Vite, le backend Go (répertoire `backend-go/`, backend par défaut) ; l'ancienne implémentation Python/FastAPI reste dans `backend/`.
 
 Au-delà de la machine locale, Graw peut aussi intégrer d'autres hôtes dans un panneau unifié en tant que « nœuds enfants » grâce à un **tunnel Agent + des clés d'accès appairées** : changez d'hôte au même endroit et gérez les conteneurs, sites web, fichiers, terminaux et pare-feu de plusieurs serveurs.
 
@@ -88,10 +88,10 @@ Signification de chaque paramètre (nécessaires pour que le panneau gère compl
 ## Fonctionnalités
 
 - **Système de comptes et de permissions** — connexion utilisateur basée sur JWT, rôles (administrateur / utilisateur standard), gestion des comptes, changement de mot de passe forcé, journal de connexion, gestion des sessions en ligne (le statut en ligne est déterminé par la validité du token et l'heure de dernière activité)
-- **Double forme d'interface** — mode type bureau (fenêtres / barre des tâches / raccourcis du bureau, avec glisser-déposer, agrandir/réduire) et mode panneau standard de style 1Panel (menu groupé dans la barre latérale + onglets multiples)
+- **Double forme d'interface** — mode type bureau (fenêtres / barre des tâches / raccourcis du bureau, avec glisser-déposer, agrandir/réduire) et mode panneau standard (menu groupé dans la barre latérale + onglets multiples)
 - **Gestion multi-nœuds** — le panneau principal prend en charge des nœuds enfants via un tunnel Agent + des clés d'accès appairées, avec déploiement de clés SSH, changement d'hôte au niveau de la requête et filtrage des capacités des nœuds enfants distants
 - **Surveillance système en temps réel** — CPU, mémoire, disque, réseau et charge, poussés en temps réel via WebSocket avec données et graphiques, et prise en charge des requêtes d'indicateurs historiques
-- **Gestion de sites web** — CRUD des hôtes virtuels Nginx / OpenResty / Apache, démarrage/arrêt, génération et consultation de la configuration ; coexistence possible avec 1Panel/OpenResty et découverte automatique des sites externes
+- **Gestion de sites web** — CRUD des hôtes virtuels Nginx / OpenResty / Apache, démarrage/arrêt, génération et consultation de la configuration ; coexistence possible avec OpenResty et découverte automatique des sites externes
 - **WAF et améliorations de sites** — pare-feu applicatif Web (WAF), règles de réécriture (rewrite), cache et configuration d'amélioration de site, statistiques de site
 - **Gestion de bases de données** — gestion des connexions MySQL / MariaDB / Redis / PostgreSQL / MongoDB, exploration des bases/tables, exécution de commandes SQL / Redis, analyse des requêtes lentes
 - **Gestion Docker** — consultation, démarrage, arrêt, journaux et statistiques de ressources des conteneurs et images ; compatible avec les formats de sortie docker et podman

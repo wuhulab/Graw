@@ -1255,7 +1255,7 @@ func TestDockerContainerCmdErrorMapping(t *testing.T) {
 // TestExternalSiteConfigParsing 验证外部 nginx 站点解析：
 //   - root 必须忽略 location 块内的 root 并取 server 级最后一个；
 //   - proxy_pass 只认根路径 location，兼容 = / ~ / ~* / ^~ / 修饰符；
-//   - include 的片段（如 1Panel 反代片段）需要展开后再解析。
+//   - include 的片段（如外部面板反代片段）需要展开后再解析。
 func TestExternalSiteConfigParsing(t *testing.T) {
 	conf := `
 server {

@@ -333,4 +333,4 @@ class TestWebstatsDataDirBlocked:
         from app.routers.webstats import _reject_forbidden_log_path
 
         _reject_forbidden_log_path("/var/log/nginx/access.log")
-        _reject_forbidden_log_path("/opt/1panel/www/sites/example.com/log/access.log")
+        _reject_forbidden_log_path("/opt/panelvendor/www/sites/example.com/log/access.log")

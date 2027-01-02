@@ -606,7 +606,7 @@ export default {
     saveFailed: '𒁾𒁀-𒉅 (保存失败：{error}/ṭup-pu-nu)',
     daysInvalid: '𒌓-𒋗𒂠-𒉅 (保留天数需为 1-365 的整数/ud-šid-nu)',
   },
-  // 标准面板模式（1Panel 式侧边栏布局）界面文案
+  // 标准面板模式（侧边栏布局）界面文案
   panel: {
     home: '𒂍-𒈬 (主页/é-mu)',
     toggleSidebar: '𒄀-𒁺 (收起／展开侧边栏/gur-du)',
@@ -1220,7 +1220,6 @@ export default {
     statusRunning: '𒁺𒀀 (运行中/du-a)',
     statusFailed: '𒉅 (失败/nu)',
     statusCompleted: '𒁲-𒅅 (已完成/silim-ĝál)',
-    liveUpdate: '𒉋-𒈬 (实时更新/gibil-mu)',
     waitingOutput: '𒀀-𒂠 (等待输出/a-še)',
     appLabel: '𒈬 (应用/mu)',
     containerLabel: '𒂍𒁾 (容器/é-dub)',
@@ -1714,9 +1713,9 @@ Graw 社区应用商店（以下简称"本商店"）是由 ShunX 公益母团队
     shortcutLabelColor: '𒄑-𒃻-𒁾-𒈬 (桌面应用文字颜色/ĝeš-ĝar-dub-mu)',
     shortcutLabelStroke: '𒄑-𒃻-𒁾-𒂦 (桌面应用文字添加黑边/ĝeš-ĝar-dub-bad)',
     shortcutLabelStrokeHint: '𒄑-𒃻-𒁾-𒂦-𒅅 (开启后文字带黑色描边，在浅色壁纸上更清晰。/ĝeš-ĝar-dub-bad-ĝál)',
-    // 标准面板模式（1Panel 式侧边栏布局）
+    // 标准面板模式（侧边栏布局）
     panelModeTitle: '𒃻-𒈬-𒃻 (标准面板模式/ĝar-mu-ĝar)',
-    panelModeHint: '1Panel-𒃻-𒈬 (启用后界面切换为 1Panel 式侧边栏布局，替代桌面／窗口系统，即改即生效。/1Panel-ĝar-mu)',
+    panelModeHint: '标准面板-𒃻-𒈬 (启用后界面切换为标准面板式侧边栏布局，替代桌面／窗口系统，即改即生效。/标准面板-ĝar-mu)',
     panelMode: '𒃻-𒈬-𒅅 (启用面板模式/ĝar-mu-ĝál)',
     panelModeOn: '𒅅 (已启用/ĝál)',
     panelModeOff: '𒉅-𒅅 (未启用/nu-ĝál)',

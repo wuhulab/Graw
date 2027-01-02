@@ -601,7 +601,7 @@ export default {
     saveFailed: '𒄿𒊭𒀀𒀜𒋻 𒈾𒀜𒋫：{error} (保存失败/išāttar natta)',
     daysInvalid: '𒌓 𒀭𒁕 1-365 𒀭𒁕 (保留天数需为 1-365 的整数/UD anda)',
   },
-  // 标准面板模式（1Panel 式侧边栏布局）界面文案
+  // 标准面板模式（侧边栏布局）界面文案
   panel: {
     home: '𒀭𒁕 𒌅𒅁𒁉 (主页/anda tuppi)',
     toggleSidebar: '𒄩𒅈𒀝 ／ 𒀭𒁕 𒄩𒀭𒁕𒀀𒋻 (收起 ／ 展开侧边栏/ḫark anda ḫandātar)',
@@ -1201,7 +1201,6 @@ export default {
     statusRunning: '𒄿𒅀𒀭𒍣 (运行中/iyanzi)',
     statusFailed: '𒈾𒀜𒋫 (失败/natta)',
     statusCompleted: '𒄩𒀭𒁕𒀀𒋻 (已完成/ḫandātar)',
-    liveUpdate: '𒈨𒂊𒄭𒌋𒅈 𒉈𒂊𒉿 (实时更新/mēḫur nēwa)',
     waitingOutput: '𒀭𒁕 𒄩𒀭𒁕𒀀𒋻 (等待输出/anda ḫandātar)',
     appLabel: '𒄿𒅀𒌋𒉿𒀀𒅈 (应用/iyawar)',
     containerLabel: '𒄷𒌒𒉺𒅈 (容器/ḫuppar)',
@@ -1696,9 +1695,9 @@ Graw 社区应用商店（以下简称"本商店"）是由 ShunX 公益母团队
     shortcutLabelColor: '𒀭𒁕 𒌅𒅁𒁉 𒀀𒌋𒅈 (桌面应用文字颜色/anda tuppi au)',
     shortcutLabelStroke: '𒀭𒁕 𒌅𒅁𒁉 𒀀𒌋𒅈 (桌面应用文字添加黑边/anda tuppi au)',
     shortcutLabelStrokeHint: '𒁕𒀀𒄿 𒀭𒁕，𒌅𒅁𒁉 𒀀𒌋𒅈，𒀭𒁕 𒀀𒌋𒅈。 (开启后文字带黑色描边，在浅色壁纸上更清晰。/dāi anda)',
-    // 标准面板模式（1Panel 式侧边栏布局）
-    panelModeTitle: '1Panel 𒄩𒀭𒁕𒀀𒋻 (标准面板模式/1Panel ḫandātar)',
-    panelModeHint: '𒁕𒀀𒄿 𒀭𒁕，𒀭𒁕 1Panel 𒄩𒀭𒁕𒀀𒋻，𒀭𒁕 𒄩𒀭𒁕𒀀𒋻。 (启用后界面切换为 1Panel 式侧边栏布局，替代桌面／窗口系统，即改即生效。/dāi anda)',
+    // 标准面板模式（侧边栏布局）
+    panelModeTitle: '标准面板 𒄩𒀭𒁕𒀀𒋻 (标准面板模式/标准面板 ḫandātar)',
+    panelModeHint: '𒁕𒀀𒄿 𒀭𒁕，𒀭𒁕 标准面板 𒄩𒀭𒁕𒀀𒋻，𒀭𒁕 𒄩𒀭𒁕𒀀𒋻。 (启用后界面切换为标准面板式侧边栏布局，替代桌面／窗口系统，即改即生效。/dāi anda)',
     panelMode: '𒁕𒀀𒄿 𒄩𒀭𒁕𒀀𒋻 𒀀𒅈𒅗 (启用面板模式/dāi ḫandātar arka)',
     panelModeOn: '𒁕𒀀𒅀𒀭𒍝 (已启用/dāyanza)',
     panelModeOff: '𒈾𒀜𒋫 𒁕𒀀𒅀𒀭𒍝 (未启用/natta dāyanza)',

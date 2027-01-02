@@ -1,10 +1,10 @@
 # 09 网站管理与 WAF
 
-> 大白话主线：Graw 的「网站」不只是自己建的站点，还能把服务器上**已经存在的真实站点**（典型的如 1Panel 用 OpenResty 建的站）识别出来一起管。为了让这两拨站点都能改、都能生成 nginx 配置，面板把所有跟 Web 引擎有关的差异（Nginx 还是 OpenResty、二进制叫什么、配置目录在哪、reload 用哪条命令）都收拢到一个适配层里。站点之上再挂四件事：WAF（站点防火墙）、伪静态、站点增强（防盗链 / gzip / 缓存）、访问统计。
+> 大白话主线：Graw 的「网站」不只是自己建的站点，还能把服务器上**已经存在的真实站点**（典型的如 外部面板用 OpenResty 建的站）识别出来一起管。为了让这两拨站点都能改、都能生成 nginx 配置，面板把所有跟 Web 引擎有关的差异（Nginx 还是 OpenResty、二进制叫什么、配置目录在哪、reload 用哪条命令）都收拢到一个适配层里。站点之上再挂四件事：WAF（站点防火墙）、伪静态、站点增强（防盗链 / gzip / 缓存）、访问统计。
 
 ## 一、业务背景
 
-- 很多用户手上本来就有一个**已经在跑的网站环境**（1Panel、宝塔、手工装的 OpenResty），域名、证书、反代都在里面配好了。
+- 很多用户手上本来就有一个**已经在跑的网站环境**（外部面板、宝塔、手工装的 OpenResty），域名、证书、反代都在里面配好了。
 - 如果 Graw 只认自己 `data/sites.json` 里建过的站点，那么「网站」窗口里会空空如也——真实站点看不见、改不了，用户就得在两个面板之间来回切，还得手工对 nginx 配置，改错一步站点就挂。
 - 所以本模块的目标是：**自建站点（面板管）与外部真实站点（配置管）都能看、都能改**。面板对自建站点是「数据 → 生成配置」；对已存在的真实站点是「反向解析配置 → 回写同一份配置」，做到改动真实生效、又不动别人的目录结构。
 - 另一个绕不过去的现实：Nginx 和 OpenResty 是「同一套配置格式、不同的安装布局」。原生 nginx 是 `/etc/nginx` + `nginx -s reload`；OpenResty 是 `/usr/local/openresty/nginx/conf` + `openresty -s reload`。写死一个路径，切到另一个就全废。因此有了 `webserver.py` 这层适配。
@@ -24,15 +24,15 @@
 
 - 先由 `_existing_site_dirs()` 给出要扫描的目录，每个目录带 `source` 标签：
   - `{"path": webserver.available_dir(), "source": "nginx"}`——当前引擎的标准 `sites-available` 目录；
-  - `{"path": "/opt/1panel/www/conf.d", "source": "1panel"}`——1Panel 的站点目录（前端据此打「1Panel兼容」标签）。
-- 逐个 `.conf` 走 `_resolve_site_conf()` 读内容，并把配置里 `include` 的片段**递归拼进来**（1Panel 会把反代配置写成 `include /www/sites/.../proxy/*.conf;`，这是容器内视角，所以代码把 `/www/sites/` 映射成 `/opt/1panel/www/sites/` 再 glob 读取）。
+  - `{"path": "/opt/*/www/conf.d", "source": "external"}`——外部面板的站点目录（前端据此打「外部兼容」标签）。
+- 逐个 `.conf` 走 `_resolve_site_conf()` 读内容，并把配置里 `include` 的片段**递归拼进来**（外部面板会把反代配置写成 `include /www/sites/.../proxy/*.conf;`，这是容器内视角，所以代码把 `/www/sites/` 映射成 `/opt/*/www/sites/` 再 glob 读取）。
 - 然后用一组小解析函数从文本里抠信息：
   - `_parse_server_name()` 取 `server_name` 第一个名字；
   - `_parse_listen()` 取 `listen` 端口，默认 80；
   - `_parse_root_dir()` 取 **server 块级别**的 root（先把 location 块挖掉再取，避免误取 `/.well-known` 里的 root）；
   - `_parse_proxy_pass()` 只在「根路径 `location /` 且块内真有 `proxy_pass`」时才算反向代理——否则静态站点里一个 `/api` 子路径的反代会把整站误判成代理；
   - `_iter_location_blocks()` 用逐字符数花括号的方式切 location 块（保留 location 套 location 的嵌套）。
-- 生成的站点带两个关键标记：`external: true`、`source`（`nginx` / `1panel`），另外还有 `config_file`（宿主机视角的真实 conf 路径，回写时用）。
+- 生成的站点带两个关键标记：`external: true`、`source`（`nginx` / `external`），另外还有 `config_file`（宿主机视角的真实 conf 路径，回写时用）。
 - 外部站点 id 由 `_ext_site_id(server_name, index)` 生成，形如 `ext-域名-序号`，避免与自建站点 id 撞车。
 
 ### 3. 两者怎么合并去重（`merged_sites()`）
@@ -59,7 +59,7 @@ flowchart TD
     B --> C{2 秒 TTL 缓存命中?}
     C -- 是 --> D[深拷贝缓存直接返回]
     C -- 否 --> E[读 data/sites.json 自建站点 收集域名集合]
-    E --> F[扫描引擎 available 目录 与 /opt/1panel/www/conf.d]
+    E --> F[扫描引擎 available 目录 与 /opt/*/www/conf.d]
     F --> G[逐个 conf 读取 并递归拼接 include 片段]
     G --> H[解析 server_name root listen location proxy_pass]
     H --> I[生成 ext-域名-序号 形式的外部站点 id]
@@ -85,7 +85,7 @@ flowchart TD
 
 ### 2. Docker 里的 OpenResty 容器怎么认出来
 
-1Panel 常把 OpenResty 跑在 Docker 容器里，宿主机根本没有 `openresty` 这个二进制。所以 `_container_has_engine()` 会通过 `node_manager.host_shell()` 执行 `docker ps --format '{{.Image}}'`（失败再试 `podman ps`），只要镜像名里出现 `openresty` 或 `nginx` 就算引擎可用。任何异常都静默按「不可用」处理，不抛错——状态展示不能被拖垮。
+外部面板常把 OpenResty 跑在 Docker 容器里，宿主机根本没有 `openresty` 这个二进制。所以 `_container_has_engine()` 会通过 `node_manager.host_shell()` 执行 `docker ps --format '{{.Image}}'`（失败再试 `podman ps`），只要镜像名里出现 `openresty` 或 `nginx` 就算引擎可用。任何异常都静默按「不可用」处理，不抛错——状态展示不能被拖垮。
 
 ### 3. 切换模式后，sites / waf 怎么改路径与 reload
 
@@ -103,20 +103,20 @@ flowchart TD
 | reload | `reload()` | `nginx -s reload` | `openresty -s reload` |
 
 - `binary()` 就是返回 `nginx` 或 `openresty`，`reload()` 实际执行 `host_cmd([binary(), "-s", "reload"])`。
-- 路径都是**宿主机视角**，真正读写时统一走 `host_path()` 映射（容器 `/host` 挂载模式下加 `HOST_ROOT` 前缀，非容器模式原样）。不映射的话，容器里根本看不到宿主的 `/opt/1panel/www/conf.d`，外部站点会一条都发现不了。
+- 路径都是**宿主机视角**，真正读写时统一走 `host_path()` 映射（容器 `/host` 挂载模式下加 `HOST_ROOT` 前缀，非容器模式原样）。不映射的话，容器里根本看不到宿主的 `/opt/*/www/conf.d`，外部站点会一条都发现不了。
 - 站点配置生成逻辑对 nginx / openresty 是**同一套格式**（`_nginx_site_config()`），所以切模式不需要改业务代码；只有文件落到哪、reload 用哪条命令会变。
-- 1Panel 场景还有两处特殊处理：
-  1. `_apply_nginx_config()` 发现「OpenResty 模式 + 宿主机存在 `/opt/1panel/www/conf.d`」时，把 `<id>.conf` 直接写到这个 conf.d 目录（普通文件，无需软链），而不是 `sites-enabled`——因为容器只加载 conf.d，写 sites-enabled 会变成「配置写成功但站点读不到」。
-  2. `_nginx_site_config()` 在 OpenResty 模式下若检测到 1Panel 默认证书（宿主 `/opt/1panel/apps/openresty/openresty/conf/ssl/fullchain.pem` 与 `privkey.pem` 都在），会**额外生成一个 443 ssl server**，复用容器内路径 `/usr/local/openresty/nginx/conf/ssl/fullchain.pem`，避免 CDN 走 https 回源落到默认 server 吃 404。
+- 外部面板场景还有两处特殊处理：
+  1. `_apply_nginx_config()` 发现「OpenResty 模式 + 宿主机存在 `/opt/*/www/conf.d`」时，把 `<id>.conf` 直接写到这个 conf.d 目录（普通文件，无需软链），而不是 `sites-enabled`——因为容器只加载 conf.d，写 sites-enabled 会变成「配置写成功但站点读不到」。
+  2. `_nginx_site_config()` 在 OpenResty 模式下若检测到 外部面板 默认证书（宿主 `/opt/*/apps/openresty/openresty/conf/ssl/fullchain.pem` 与 `privkey.pem` 都在），会**额外生成一个 443 ssl server**，复用容器内路径 `/usr/local/openresty/nginx/conf/ssl/fullchain.pem`，避免 CDN 走 https 回源落到默认 server 吃 404。
 
 > 注意：`sites.py` 顶部的 `NGINX_AVAILABLE` / `NGINX_ENABLED` 和 `waf.py` 顶部的 `NGINX_WAF_DIR` 是导入期算一次的「兼容引用」，实际读写一律用 `webserver.enabled_dir()` / `webserver.waf_dir()` 动态解析——别拿这些常量去拼真实路径。
 
 ### 4. 站点清单怎么发现（含 Docker 容器内路径与站点级日志）
 
-- 配置侧：见第二节，扫的是「引擎 `sites-available`」+「`/opt/1panel/www/conf.d`」。
+- 配置侧：见第二节，扫的是「引擎 `sites-available`」+「`/opt/*/www/conf.d`」。
 - 日志侧（访问统计用，见第六节）：`webstats.py` 维护固定候选 + glob 候选：
-  - 固定候选：`/var/log/nginx/access.log`、`/var/log/nginx/openresty/access.log`、`/usr/local/openresty/nginx/logs/access.log`、`/usr/local/nginx/logs/access.log`、`/opt/1panel/apps/openresty/openresty/log/access.log`（1Panel 的 OpenResty 容器挂到宿主的全局日志）、`/var/log/httpd/access_log`。
-  - glob 候选：`/opt/1panel/www/sites/*/log/access.log`（1Panel **站点级**日志）、`/opt/1panel/wwwlogs/*.log`。
+  - 固定候选：`/var/log/nginx/access.log`、`/var/log/nginx/openresty/access.log`、`/usr/local/openresty/nginx/logs/access.log`、`/usr/local/nginx/logs/access.log`、`/opt/*/apps/openresty/openresty/log/access.log`（外部面板的 OpenResty 容器挂到宿主的全局日志）、`/var/log/httpd/access_log`。
+  - glob 候选：`/opt/*/www/sites/*/log/access.log`（外部面板 **站点级**日志）、`/opt/*/wwwlogs/*.log`。
   - 探测时同样每个路径都过 `host_path()` 映射，再 `isfile` / glob 校验。
 
 ## 四、站点生命周期（增 / 改 / 启停 / 删 / 维护）
@@ -221,7 +221,7 @@ flowchart TD
 - 日志来源自动探测见第三节第 4 点：固定候选 + glob 候选，全部经 `host_path()` 映射后 `isfile` / glob 校验。
 - 只读大日志的**尾部**（单文件最多 `_MAX_BYTES` = 200MB），`days > 1` 时还会把轮转日志 `access.log.1` 拼在前面补近两天数据。
 - 解析：`_parse_line()` 用正则匹配 combined 格式；`_aggregate()` 输出 PV / UV（按 UA 去重）/ IP 数 / 爬虫数、按天走势、状态码分布、热门页面（排除静态资源后缀）、热门 IP、来源 Referer。
-- **「无 host 字段时避免过滤成空数据」这个坑专门兜住了**：`_analyze_sync()` 在自动探测且指定了 domain 时，会先试站点级日志 `/opt/1panel/www/sites/<域名>/log/access.log`；一旦命中，说明这份日志本来就只属于该域名（首字段没有 vhost host），于是把 `domain` 置空，避免再按 host 过滤把数据全排空。
+- **「无 host 字段时避免过滤成空数据」这个坑专门兜住了**：`_analyze_sync()` 在自动探测且指定了 domain 时，会先试站点级日志 `/opt/*/www/sites/<域名>/log/access.log`；一旦命中，说明这份日志本来就只属于该域名（首字段没有 vhost host），于是把 `domain` 置空，避免再按 host 过滤把数据全排空。
 - 安全：日志路径走 `_reject_forbidden_log_path()`——拒绝设备命名空间（`\\?\` / `\\.\`）与 UNC 路径、拒绝含 `..` 的路径（且必须在 normpath 折叠**之前**检查）、要求绝对路径、禁止访问面板 `data/` 目录（跨盘符比较抛异常时 fail-closed 直接拒绝）。日志发现、大文件读取、逐行统计都放 `asyncio.to_thread` 线程池，不卡事件循环。
 
 ## 七、安全约束
@@ -246,7 +246,7 @@ flowchart TD
 | `backend/app/config_snapshot.py` | 写前快照 `capture_before()` 与轮转 |
 | `backend/app/routers/rollback.py` | `/api/rollback` 快照列表 / 详情 / 回滚 / 删除（kind=site 触发 `webserver.reload()`） |
 | `backend/app/remote_cap.py` | local 类前缀集合，含 `/api/sites`、`/api/waf`、`/api/webmode`、`/api/webstats`、`/api/rewrite`、`/api/sitesopts` |
-| `frontend/src/components/windows/SitesWindow.vue` | 网站主窗口：列表、类型选择、右键菜单（外部站点只给「配置 / 看配置」，不给启停删除）、1Panel兼容标签 |
+| `frontend/src/components/windows/SitesWindow.vue` | 网站主窗口：列表、类型选择、右键菜单（外部站点只给「配置 / 看配置」，不给启停删除）、外部兼容标签 |
 | `frontend/src/components/windows/SiteEditWindow.vue` | 站点编辑表单（`sitesApi.update` / `create`） |
 | `frontend/src/components/windows/SiteMaintenanceWindow.vue` | 维护页文案编辑与应用 |
 | `frontend/src/components/windows/WafWindow.vue` | WAF 窗口：总开关、站点策略、预览片段、全局应用、拦截日志、拦截地图、ACL 子窗口 `WafAclFormWindow.vue` |
@@ -272,7 +272,7 @@ flowchart TD
 
 | 产物 | 路径 |
 |------|------|
-| 站点 conf（HTTP） | 1Panel 场景 → `/opt/1panel/www/conf.d/<id>.conf`；否则 → `<引擎 base>/sites-enabled/<id>.conf` |
+| 站点 conf（HTTP） | 外部面板兼容场景 → `/opt/*/www/conf.d/<id>.conf`；否则 → `<引擎 base>/sites-enabled/<id>.conf` |
 | TCP/UDP conf | `<引擎 base>/stream-enabled/<id>.conf`（并在 `nginx.conf` 注入 include） |
 | WAF 片段 | `<引擎 base>/waf/<站点名>.conf` |
 | apache 站点 | `/etc/apache2/sites-available/<id>.conf` + `sites-enabled/<id>.conf` 软链 |
@@ -293,7 +293,7 @@ flowchart TD
 ## 十一、易踩的坑
 
 - **路径千万别写死**：`/etc/nginx` 那套常量（`sites.NGINX_AVAILABLE`、`waf.NGINX_WAF_DIR`）只是导入期的兼容引用，运行期一律用 `webserver.*` 动态解析，否则切到 OpenResty 就全错。
-- **宿主视角 vs 容器视角**：所有配置 / 日志路径都是宿主机视角，读写前必须 `host_path()`。最容易出岔子的地方很具体：1Panel 的 `include` 是容器内 `/www/sites/...`，代码里要映射成宿主 `/opt/1panel/www/sites/...` 才能 glob 到；不映射就一条外部站点都发现不了。
+- **宿主视角 vs 容器视角**：所有配置 / 日志路径都是宿主机视角，读写前必须 `host_path()`。最容易出岔子的地方很具体：外部面板 的 `include` 是容器内 `/www/sites/...`，代码里要映射成宿主 `/opt/*/www/sites/...` 才能 glob 到；不映射就一条外部站点都发现不了。
 - **外部站点 id 带序号**：`ext-域名-序号` 的序号是扫描过程中的递增计数，所以新增 / 删除 conf 文件会**让后面站点的 id 整体后移**，进而丢掉它们的自定义显示名、增强配置和 WAF 绑定（都按 id / name 存）。这是现有实现的固有限制，动 conf 目录前要有心理准备。
 - **外部站点不允许启停 / 删除**：前端右键菜单对 `external` 站点只给「配置 / 看配置」，后端删除接口也只处理 `sites.json` 里的站点。别在 UI 上给外部站点加删除按钮，会改坏别人的配置。
 - **WAF 的键是站点 name 不是 id**：`_site_exists` 比的是 `name`，片段文件名也是 `<name>.conf`，所以站点改名等于 WAF 策略「换了个人」，需要重新配置。

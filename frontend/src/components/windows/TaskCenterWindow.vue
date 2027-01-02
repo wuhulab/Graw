@@ -66,7 +66,6 @@
           <div class="log-head">
             <span class="log-title">{{ selected.title }}</span>
             <span class="badge" :class="selected.status">{{ statusText(selected) }}</span>
-            <span v-if="selected.status === 'running'" class="live">● {{ $t('taskcenter.liveUpdate') }}</span>
           </div>
           <div ref="logBox" class="log-box">
             <div v-for="(l, i) in logLines" :key="i" class="line" :class="lineClass(l)">
@@ -283,8 +282,6 @@ onUnmounted(() => {
 
 .log-head { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .log-title { font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.live { font-size: 11px; color: var(--g-text-selected); margin-left: auto; animation: blink 1.2s infinite; }
-@keyframes blink { 50% { opacity: .4; } }
 
 .log-box { flex: 1; min-height: 0; overflow-y: auto; background: var(--g-code-bg); border-radius: 8px; padding: 10px; font-family: Consolas, monospace; font-size: 12px; line-height: 1.55; user-select: text; cursor: text; }
 .line { display: flex; gap: 6px; white-space: pre-wrap; word-break: break-all; }

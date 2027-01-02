@@ -978,8 +978,13 @@ export const pluginApi = {
   saveSettings: (enabled) => api.put('/plugins/settings', { enabled }).then(r => r.data),
   // 当前已启用的面板插件模块（登录即可读取，前端据此门控功能入口）
   enabled: () => api.get('/plugins/enabled').then(r => r.data),
-  // 插件专区目录（商店索引 plugins + 本机安装状态）
-  catalog: () => api.get('/plugins/catalog').then(r => r.data),
+  // 插件专区目录（商店索引 plugins + 已连接的 GitHub 社区插件源 + 本机安装状态）
+  catalog: (refresh = false) => api.get('/plugins/catalog', { params: { refresh } }).then(r => r.data),
+  // 社区插件源（GitHub 连接）：列表 / 连接仓库 / 断开 / 刷新缓存
+  sources: (refresh = false) => api.get('/plugins/sources', { params: { refresh } }).then(r => r.data),
+  addSource: (url, ref = '') => api.post('/plugins/sources', { url, ref }).then(r => r.data),
+  removeSource: (repo) => api.post('/plugins/sources/remove', { repo }).then(r => r.data),
+  refreshSources: () => api.post('/plugins/sources/refresh', {}).then(r => r.data),
   // 已安装插件列表（管理员）
   list: () => api.get('/plugins').then(r => r.data),
   // 安装插件（app 插件走 compose；panel 插件只登记注册表）

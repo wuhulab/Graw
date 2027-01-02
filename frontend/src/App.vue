@@ -8,7 +8,7 @@
 
 <template>
   <Login v-if="!loggedIn" @login="onLoggedIn" />
-  <!-- 标准面板模式（设置 → 面板模式 开启）：1Panel 式侧边栏布局替代桌面/窗口系统。
+  <!-- 标准面板模式（设置 → 面板模式 开启）：标准面板式侧边栏布局替代桌面/窗口系统。
        窗口打开/聚焦逻辑与桌面共用（openWindows/activeWindowId），仅外壳不同。
        50 个 openXxx 事件经 winEvents 透传给 PanelLayout 内容区的 WindowContent。 -->
   <PanelLayout
@@ -670,7 +670,7 @@ const startMenuOpen = ref(false)
 // 统一面板兼容的实际生效值：跟随界面设置开关（完全免费，无付费门控）。
 const unifiedPanelOn = computed(() => !!settings.unifiedPanel)
 
-// 标准面板模式：设置里开启后界面切换为 1Panel 式侧边栏布局（本地偏好，即改即生效）
+// 标准面板模式：设置里开启后界面切换为标准面板式侧边栏布局（本地偏好，即改即生效）
 const panelModeOn = computed(() => !!settings.panelMode)
 
 // ShunX 安全入口：登录后检查是否已配置，未配置则强制设置。

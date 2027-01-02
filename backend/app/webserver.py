@@ -86,7 +86,7 @@ def binary() -> str:
 def _container_has_engine(engine: str) -> bool:
     """检测是否有运行中的容器承载指定 Web 引擎（openresty/nginx）。
 
-    1Panel 等面板常把 openresty/nginx 跑在 Docker 容器里，宿主机并无对应二进制。
+    部分面板常把 openresty/nginx 跑在 Docker 容器里，宿主机并无对应二进制。
     此时宿主机 PATH 探测失败，但容器内确实存在引擎。检测方法：经
     node_manager.host_shell 执行容器引擎进程列表，命中引擎关键字即视为可用。
     任何异常（无 docker、命令失败）都静默按不可用处理——不抛错，避免拖垮状态展示。
@@ -116,7 +116,7 @@ def available(engine: str = None) -> bool:
 
     优先 host_which（容器模式在 /host 常见 bin 目录探测），再用 ``-v`` 兜底
     执行探测。宿主机均未命中时，回退检测 Docker 容器内是否承载该引擎
-    （1Panel 等面板把 openresty/nginx 容器化运行）。任何异常按不可用处理
+    （外部面板把 openresty/nginx 容器化运行）。任何异常按不可用处理
     （不抛错，供 UI 与 reload 决策）。
     """
     cmd = (engine or binary())

@@ -836,7 +836,6 @@ export default {
     statusRunning: 'Выполняется',
     statusFailed: 'Ошибка',
     statusCompleted: 'Завершена',
-    liveUpdate: 'Обновление в реальном времени',
     waitingOutput: 'Ожидание вывода',
     appLabel: 'Приложение',
     containerLabel: 'Контейнер',

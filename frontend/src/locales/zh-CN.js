@@ -876,7 +876,7 @@ export default {
     saveFailed: '保存失败：{error}',
     daysInvalid: '保留天数需为 1-365 的整数',
   },
-  // 标准面板模式（1Panel 式侧边栏布局）界面文案
+  // 标准面板模式（侧边栏布局）界面文案
   panel: {
     home: '主页',
     toggleSidebar: '收起 / 展开侧边栏',
@@ -925,7 +925,7 @@ export default {
     modeDesktop: '新一代理论桌面',
     modeDesktopHint: '类操作系统桌面：窗口、Dock 任务栏与桌面快捷方式。',
     modePanel: '传统服务器面板',
-    modePanelHint: '1Panel 风格：侧边栏菜单 + 标签页内容区，符合服务器运维习惯。',
+    modePanelHint: '标准面板风格：侧边栏菜单 + 标签页内容区，符合服务器运维习惯。',
     required: '请先完成上方两项选择',
     confirm: '进入面板',
   },
@@ -1675,7 +1675,6 @@ export default {
     statusRunning: '运行中',
     statusFailed: '失败',
     statusCompleted: '已完成',
-    liveUpdate: '实时更新',
     waitingOutput: '等待输出',
     appLabel: '应用',
     containerLabel: '容器',
@@ -1788,6 +1787,14 @@ export default {
     tabInstalled: '已安装',
     // 插件专区
     pluginsHint: 'frp 内网穿透、VPN 转发策略、内网映射、AI 助手已拆分为按需安装的面板插件：安装后对应入口自动出现在桌面与侧边栏。',
+    communityTitle: '社区插件源 · GitHub 连接',
+    communityHint: '添加托管在 GitHub 的插件项目仓库（根目录含 plugin.yml 或 index.json），连接社区生态。',
+    communityPlaceholder: 'https://github.com/<owner>/<repo> 或 <owner>/<repo>',
+    communityConnect: '连接',
+    communityPluginCount: '{count} 个插件',
+    communityDisconnect: '断开',
+    communityDisconnectConfirm: '确定断开 GitHub 插件源「{repo}」？已安装的插件不受影响。',
+    pluginKindCommunity: '社区',
     pluginSearchPlaceholder: '搜索插件名称 / ID / 描述...',
     noPlugins: '插件专区暂无可用插件。',
     pluginKindPanel: '面板插件',
@@ -2281,7 +2288,7 @@ Graw 社区应用商店（以下简称"本商店"）是由 ShunX 公益母团队
     modeDesktop: '新一代理论桌面',
     modeDesktopHint: '类操作系统桌面：窗口、Dock 任务栏与桌面快捷方式。',
     modePanel: '传统服务器面板',
-    modePanelHint: '1Panel 风格：侧边栏菜单 + 标签页内容区，符合服务器运维习惯。',
+    modePanelHint: '标准面板风格：侧边栏菜单 + 标签页内容区，符合服务器运维习惯。',
     languageHint: '选择面板界面语言，即改即存。',
     openUsers: '打开账号管理',
     uiSettingsTitle: '界面设置',
@@ -2326,9 +2333,9 @@ Graw 社区应用商店（以下简称"本商店"）是由 ShunX 公益母团队
     shortcutLabelColor: '桌面应用文字颜色',
     shortcutLabelStroke: '桌面应用文字添加黑边',
     shortcutLabelStrokeHint: '开启后文字带黑色描边，在浅色壁纸上更清晰。',
-    // 标准面板模式（1Panel 式侧边栏布局）
+    // 标准面板模式（侧边栏布局）
     panelModeTitle: '标准面板模式',
-    panelModeHint: '启用后界面切换为 1Panel 式侧边栏布局，替代桌面/窗口系统；手机/窄屏首次访问默认启用。取消勾选即使用桌面模式。本机偏好，即改即存。',
+    panelModeHint: '启用后界面切换为标准面板式侧边栏布局，替代桌面/窗口系统；手机/窄屏首次访问默认启用。取消勾选即使用桌面模式。本机偏好，即改即存。',
     panelMode: '启用面板模式（取消勾选使用桌面模式）',
     panelModeOn: '已启用',
     panelModeOff: '未启用',

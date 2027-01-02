@@ -1,5 +1,5 @@
 <!--
-  PanelLayout.vue — 标准面板前端模式外壳（1Panel 风格侧边栏布局）
+  PanelLayout.vue — 标准面板前端模式外壳（标准面板风格侧边栏布局）
 
   作用：替代工具栏式「类桌面」界面。布局 = 顶栏 + 左侧分组菜单 + 可选标签栏 + 右侧内容区。
         内容区一次只挂载「激活窗口」的组件：多标签模式下用 KeepAlive 缓存失活窗口的组件
@@ -891,7 +891,7 @@ html[data-theme="dark"] .pnl-menu::-webkit-scrollbar-thumb:hover {
   color: var(--g-nav-active-fg);
   font-weight: 500;
 }
-/* 激活项左侧高亮条：对齐 1Panel 的菜单选中样式（浅色主题下透明） */
+/* 激活项左侧高亮条：对齐标准面板的菜单选中样式（浅色主题下透明） */
 .pnl-item.active::before {
   content: '';
   position: absolute;

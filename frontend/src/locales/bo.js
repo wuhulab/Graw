@@ -1164,7 +1164,6 @@ export default {
     statusRunning: 'ལས་ཀ་བྱེད་བཞིན།',
     statusFailed: 'མ་ཐུབ།',
     statusCompleted: 'ཡོངས་གྲུབ་ཟིན།',
-    liveUpdate: 'ད་ལྟའི་རིམ་པ་གསར་བསྐྲུན།',
     waitingOutput: 'ལན་སྤྲོད་སྒུག་བཞིན།',
     appLabel: 'ལས་སྦྱོར།',
     containerLabel: 'སྣོད་བརྙན།',

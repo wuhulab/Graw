@@ -836,7 +836,6 @@ export default {
     statusRunning: 'En cours',
     statusFailed: 'Échec',
     statusCompleted: 'Terminée',
-    liveUpdate: 'Mise à jour en direct',
     waitingOutput: 'En attente de sortie',
     appLabel: 'Application',
     containerLabel: 'Conteneur',

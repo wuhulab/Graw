@@ -1,6 +1,6 @@
 # Graw
 
-Ret-bazita servila administra panelo, kiu uzas interagodesegnon «similan al labortabla operaciumo» (fenestroj, tasko-strio, labortablaj ŝparvojoj) kaj ankaŭ integrigas norman panelan reĝimon laŭ stilo 1Panel. La fronto uzas Vue 3 + Vite, la malantaŭo uzas Go (dosierujo `backend-go/`, la defaŭlta malantaŭo); la malnova Python/FastAPI-implemento restas en `backend/`.
+Ret-bazita servila administra panelo, kiu uzas interagodesegnon «similan al labortabla operaciumo» (fenestroj, tasko-strio, labortablaj ŝparvojoj) kaj ankaŭ integrigas norman panelan reĝimon. La fronto uzas Vue 3 + Vite, la malantaŭo uzas Go (dosierujo `backend-go/`, la defaŭlta malantaŭo); la malnova Python/FastAPI-implemento restas en `backend/`.
 
 Krom la loka maŝino, Graw povas ankaŭ alpreni aliajn gastigojn en unuecan panelon kiel «infano-nodoj» per **Agent-tunelo + parigitaj alirŝlosiloj**: ŝanĝu gastigon en unu loko kaj administru la ujojn, retejojn, dosierojn, terminalojn kaj fajroŝirmilojn de pluraj serviloj.
 
@@ -88,10 +88,10 @@ Signifo de ĉiu parametro (necesaj por ke la panelo plene administru la gastigon
 ## Funkcioj
 
 - **Konta kaj rajtiga sistemo** — uzanta ensaluto bazita sur JWT, roloj (administranto / ordinara uzanto), konta administrado, deviga pasvortoŝanĝo, ensaluta protokolo, administrado de retaj sesioj (reta stato determiniĝas laŭ tokena validperiodo kaj lasta aktiveco)
-- **Du interfacaj formoj** — labortabla reĝimo (fenestroj / tasko-strio / labortablaj ŝparvojoj, kun trenado, maksimumigo/minimumigo) kaj norma panela reĝimo laŭ stilo 1Panel (grupigita flanka menuo + pluraj langetoj)
+- **Du interfacaj formoj** — labortabla reĝimo (fenestroj / tasko-strio / labortablaj ŝparvojoj, kun trenado, maksimumigo/minimumigo) kaj norma panela reĝimo (grupigita flanka menuo + pluraj langetoj)
 - **Plurnoda administrado** — la ĉefa panelo alprenas infano-nodojn per Agent-tunelo + parigitaj alirŝlosiloj, kun disfaldado de SSH-ŝlosiloj, gastiga ŝanĝo je peta nivelo kaj kapabla limigo de remotaj infano-nodoj
 - **Realtempa sistema monitorado** — CPU, memoro, disko, reto kaj ŝarĝo, realtempe sendataj per WebSocket kun datumoj kaj grafikaĵoj, kaj demandoj de historiaj metrikoj
-- **Retej-administrado** — kreado/legado/ĝisdatigo/forigo de virtualaj gastigaj retejoj Nginx / OpenResty / Apache, lanĉo/ĉesigo, generado kaj vidado de agordo; povas kunekzisti kun 1Panel/OpenResty kaj aŭtomate malkovri eksterajn retejojn
+- **Retej-administrado** — kreado/legado/ĝisdatigo/forigo de virtualaj gastigaj retejoj Nginx / OpenResty / Apache, lanĉo/ĉesigo, generado kaj vidado de agordo; povas kunekzisti kun OpenResty kaj aŭtomate malkovri eksterajn retejojn
 - **WAF kaj retej-plibonigoj** — Retaplikada Fajroŝirmilo (WAF), rewrite-reguloj, kaŝmemora kaj retej-pliboniga agordo, retejaj statistikoj
 - **Datumbaza administrado** — administrado de konektoj MySQL / MariaDB / Redis / PostgreSQL / MongoDB, trarigardo de datumbazoj/tabeloj, ekzekuto de komandoj SQL / Redis, analizo de malrapidaj petoj
 - **Docker-administrado** — vidado, lanĉo, ĉesigo, protokoloj kaj rimedaj statistikoj de ujoj kaj bildoj; kongrua kun la eligoformatoj de docker kaj podman

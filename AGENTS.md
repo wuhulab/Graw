@@ -24,7 +24,7 @@
 日志、文件管理、Web 终端、应用商店、备份、通知中心、防篡改、WAF、多节点/SSH 密钥、内网穿透（Frp）、
 插件开放协议（GPOP）、批量操作、SSH 端口转发、每日巡检报告、站点 Git 自动部署、镜像漏洞扫描、慢查询分析等。
 
-界面有两套壳（同一套功能）：类桌面（窗口/任务栏，默认）与 **标准面板模式**（1Panel 风格侧边栏 + 多标签，`settings.panelMode` 切换）；
+界面有两套壳（同一套功能）：类桌面（窗口/任务栏，默认）与 **标准面板模式**（标准面板风格侧边栏 + 多标签，`settings.panelMode` 切换）；
 界面文案支持 **22 个语言包**（`frontend/src/locales/`）。
 
 - 当前版本：Go 后端 `backend-go/internal/graw/cfg.go` 的 `AppVersion = "1.8.1"`（版本号只在 Go 侧维护；Python 旧版 `backend/app/main.py` 的 `APP_VERSION` 不再同步）
@@ -197,7 +197,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o graw-go .
 - `require_admin` 已级联 `require_non_default_password` + `get_current_user`，无需重复声明；`require_perm` 同样级联（非管理员一律 403）。
 - **模块权限三处保持一致**：`auth.MODULES`（key 唯一来源）→ `main.py` 路由的 `PERM("模块")` → 前端 `App.vue` 快捷方式的 `perm` 字段（前端只是体验层门控，边界永远在后端）。**前端约定：不按模块隐藏入口**——受限管理员可见全部入口，点开无权限模块仅提示「该用户无此权限」且不打开窗口（`fullAdminOnly` 的面板自身功能除外）。WS 端点用 `require_perm_ws("模块")`；Agent 代理的等价判定由 `main._proxy_perm_map()` 从路由依赖自动汇总，**新路由只要挂对 `PERM(...)` 就自动生效**，无需另行登记。注意：FastAPI ≥ 0.141 起 `include_router` 只登记 `_IncludedRouter` 包装，直接遍历 `app.routes` 拿不到前缀与依赖（映射会静默变空），因此汇总统一走 `main._iter_effective_api_routes()`（内部用官方 `iter_route_contexts()` 展开，旧版本自动回退直读）。
 - **必须保留一个完整权限的超级管理员**：用户管理接口（改角色 / 收窄 `perms` / 删除账号）通过 `routers/auth._super_admin_count()` 校验，禁止把「最后一个 `role=admin` 且 `perms` 为空」的账号改没（受限管理员不计入兜底）。新增涉及管理员角色 / 权限的写操作时请沿用该约束。
-- **面板插件化模块门控**：`frp` / `vpn` / `netmap` / `ai` / `foxcode` 已拆为 `Graw-app-store/plugins/` 的 `kind: panel` 插件。Go `route()` 在鉴权后调用 `pluginBlockedModule()`，未安装/未启用时返回 404；前端 `store/plugins.js` 通过 `/api/plugins/enabled` 门控入口。新增同类模块时同步维护 `pluginPanelModules` 与插件清单。`/api/opsassistant`（简单运维助手）只暴露终端工具 `run_terminal`，同样挂 `PERM("terminal")`；默认接口地址 `https://fai.shunx.top/v1`、最大工具调用次数默认 `-1`（无限）、执行模式默认 `approve`（审批，`sole` 为自动执行），审批续跑走 `POST /api/opsassistant/approve`。
+- **面板插件化模块门控**：`frp` / `vpn` / `netmap` / `ai` / `foxcode` 已拆为 `Graw-app-store/plugins/` 的 `kind: panel` 插件。Go `route()` 在鉴权后调用 `pluginBlockedModule()`，未安装/未启用时返回 404；前端 `store/plugins.js` 通过 `/api/plugins/enabled` 门控入口。新增同类模块时同步维护 `pluginPanelModules` 与插件清单。**社区插件源（GitHub 连接）**：`handlers_plugin_sources.go` 维护 `data/plugin_sources.json`（仓库根目录 `plugin.yml` 或 `index.json`），`/api/plugins/sources` 管理连接、`/api/plugins/catalog` 合并社区插件（官方优先、按 ID 去重）、安装支持 `github:owner/repo[@ref]`；社区图标缓存到 `data/plugin_sources/icons/` 由 `/api/plugins/community/icons/{id}` 公开提供。`/api/opsassistant`（简单运维助手）只暴露终端工具 `run_terminal`，同样挂 `PERM("terminal")`；默认接口地址 `https://fai.shunx.top/v1`、最大工具调用次数默认 `-1`（无限）、执行模式默认 `approve`（审批，`sole` 为自动执行），审批续跑走 `POST /api/opsassistant/approve`。
 - **local-only 标记**：新增面板自身管理类接口时，同步在 `remote_cap.LOCAL_PREFIX` 登记，否则它在裸 SSH 远端节点上会被放行到没有意义的本机数据上。
 
 ### 5.2 数据持久化

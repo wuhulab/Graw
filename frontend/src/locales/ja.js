@@ -836,7 +836,6 @@ export default {
     statusRunning: '実行中',
     statusFailed: '失敗',
     statusCompleted: '完了',
-    liveUpdate: 'リアルタイム更新',
     waitingOutput: '出力待ち',
     appLabel: 'アプリ',
     containerLabel: 'コンテナ',

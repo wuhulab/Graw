@@ -7,7 +7,7 @@
   日志与原始配置分别走 /api/sites/{id}/logs 与 /api/sites/{id}/config(/raw)。
 
   这个组件不单独开窗口：SitesWindow 选中站点后把 advancedSite 传进来，
-  保持「窗口内页签」的 1Panel 式体验，也避免再往 App.vue 里加窗口事件。
+  保持「窗口内页签」的标准面板式体验，也避免再往 App.vue 里加窗口事件。
 -->
 <template>
   <div class="site-adv">

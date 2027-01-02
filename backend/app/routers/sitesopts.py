@@ -25,7 +25,7 @@ router = APIRouter()
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "data")
 SITES_FILE = os.path.join(DATA_DIR, "sites.json")
-# 外部站点（1Panel 兼容等，来自真实 nginx 配置，不在 sites.json）的增强配置，
+# 外部站点（外部面板兼容等，来自真实 nginx 配置，不在 sites.json）的增强配置，
 # 单独持久化于此，避免每次重新发现站点时配置丢失。
 SITESOPTS_EXT_FILE = os.path.join(DATA_DIR, "sitesopts_external.json")
 
@@ -205,7 +205,7 @@ class ApplyOptsRequest(BaseModel):
 async def opts_sites():
     """返回所有站点（自建 + 外部真实站点）及其当前增强配置。
 
-    外部站点（1Panel 兼容等）不在 sites.json，读取单独持久化的增强配置。
+    外部站点（外部面板兼容等）不在 sites.json，读取单独持久化的增强配置。
     """
     from app.routers.sites import merged_sites
 
@@ -240,7 +240,7 @@ async def opts_sites():
 async def apply_opts(req: ApplyOptsRequest):
     """应用站点增强配置（防盗链 / gzip / 缓存），写入 nginx 配置并 reload。
 
-    自建站点写入 sites.json 并重写 nginx 配置；外部真实站点（1Panel 兼容等）
+    自建站点写入 sites.json 并重写 nginx 配置；外部真实站点（外部面板兼容等）
     单独持久化增强配置，并把配置写回其真实 conf 文件，改动真实生效。
     """
     if not req.site_id:

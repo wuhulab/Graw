@@ -13,7 +13,7 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.hostfs import host_path, host_cmd, host_which
+from app.hostfs import host_path, unhost_path, host_cmd, host_which
 from app import webserver
 from app import config_snapshot
 
@@ -280,10 +280,36 @@ def _web_server_type() -> str:
 # 与面板自建站点（sites.json）合并展示，让用户能直接在「网站」里看到管理。
 # 覆盖两类目录：
 #   - 标准引擎可用目录（webserver.available_dir()，如 ……/sites-available）
-#   - 1Panel 等面板把站点放在 /opt/1panel/www/conf.d（容器内由 conf.d 加载）
+#   - 外部面板兼容布局：/opt/*/www/conf.d（容器内由 conf.d 加载）
 # 解析 .conf 提取 server_name / root，仅展示不回写面板数据。
 # ---------------------------------------------------------------------------
 _EXT_SITE_ID_RE = re.compile(r"[^a-z0-9_-]+")
+
+
+def _compat_conf_dirs() -> List[str]:
+    """探测外部面板兼容布局的站点配置目录（/opt/*/www/conf.d，宿主机视角）。"""
+    import glob as _glob
+
+    dirs = []
+    for real in _glob.glob(host_path("/opt/*/www/conf.d")) or []:
+        if os.path.isdir(real):
+            hp = unhost_path(real)
+            if hp not in dirs:
+                dirs.append(hp)
+    return sorted(dirs)
+
+
+def _compat_openresty_ssl():
+    """探测外部面板容器化 OpenResty 的默认证书挂载源（宿主机视角）。"""
+    import glob as _glob
+
+    for real_cert in _glob.glob(
+        host_path("/opt/*/apps/openresty/openresty/conf/ssl/fullchain.pem")
+    ) or []:
+        real_key = os.path.join(os.path.dirname(real_cert), "privkey.pem")
+        if os.path.isfile(real_cert) and os.path.isfile(real_key):
+            return unhost_path(real_cert), unhost_path(real_key)
+    return "", ""
 
 
 def _ext_site_id(server_name: str, index: int) -> str:
@@ -377,16 +403,16 @@ def _parse_root_dir(conf: str) -> str:
 
 
 def _resolve_site_conf(conf_path: str) -> str:
-    """读取站点主配置，并递归拼接其 `include` 的片段（如 1Panel 的反代配置）。
+    """读取站点主配置，并递归拼接其 `include` 的片段（如外部面板的反代配置）。
 
-    1Panel 会在主配置里写 `include .../proxy/*.conf;` 装载反向代理等片段，
+    外部面板会在主配置里写 `include .../proxy/*.conf;` 装载反向代理等片段，
     而该 include 路径是「容器内视角」（/www/sites/...）。代理在宿主机运行，
-    实际文件位于 /opt/1panel/www/sites/...，因此这里把 include 路径做一次
-    /www/sites/ → /opt/1panel/www/sites/ 映射后再 glob 取文件内容。
+    实际文件位于 /opt/<vendor>/www/sites/...，因此这里按主配置所在的
+    外部面板根目录把 /www/... 展开后再 glob 取文件内容。
 
     路径处理：conf_path 是「宿主机视角」绝对路径，读取前经 host_path() 映射
     到容器内实际路径（HOST_ROOT=/host 挂载模式），否则在容器内找不到宿主的
-    /opt/1panel/www/conf.d 从而漏掉全部外部站点；非容器模式映射为原样。
+    /opt/*/www/conf.d 从而漏掉全部外部站点；非容器模式映射为原样。
     """
     parts = []
     try:
@@ -397,8 +423,12 @@ def _resolve_site_conf(conf_path: str) -> str:
         return "".join(parts)
     for inc in re.finditer(r"\binclude\s+([^;]+);", parts[0]):
         pattern = inc.group(1).strip()
-        # 容器内 /www/sites 未直接挂在宿主上 → 映射到 1Panel 宿主站点目录
-        pattern = re.sub(r"^/www/sites/", "/opt/1panel/www/sites/", pattern)
+        # 容器内 /www/... 未直接挂在宿主上 → 按主配置所属外部面板根目录展开
+        if pattern.startswith("/www/"):
+            marker = "/www/conf.d/"
+            idx = conf_path.find(marker)
+            if idx >= 0:
+                pattern = conf_path[:idx] + pattern
         try:
             import glob as _glob
 
@@ -417,7 +447,7 @@ def _existing_site_dirs() -> List[dict]:
     """返回要扫描的站点配置目录（去重、仅存在的），并标注其来源。
 
     source 用于区分站点来自标准 nginx/openresty 目录（nginx）还是
-    1Panel 专用目录（1panel），前端据此展示「1Panel兼容」标签。
+    外部面板兼容布局 /opt/*/www/conf.d（external），前端据此展示兼容标签。
     """
     dirs = []
     try:
@@ -427,10 +457,11 @@ def _existing_site_dirs() -> List[dict]:
     except Exception:
         # 探测站点目录失败时忽略，继续其它来源
         pass
-    # 1Panel：宿主 /opt/1panel/www/conf.d（容器内 conf.d 加载，同一份配置）
     existing = {x["path"] for x in dirs}
-    if "/opt/1panel/www/conf.d" not in existing:
-        dirs.append({"path": "/opt/1panel/www/conf.d", "source": "1panel"})
+    for d in _compat_conf_dirs():
+        if d not in existing:
+            existing.add(d)
+            dirs.append({"path": d, "source": "external"})
     return dirs
 
 
@@ -438,9 +469,9 @@ def _discover_existing_sites() -> List[dict]:
     """扫描当前节点上已存在的站点配置，返回「外部站点」列表（来源外部，不写改）。
 
     目录与文件路径统一按 host_path() 映射：_existing_site_dirs 返回的是「宿主机
-    视角」路径（如 /opt/1panel/www/conf.d），容器 /host 挂载模式下实际文件在
+    视角」路径（如 /opt/*/www/conf.d），容器 /host 挂载模式下实际文件在
     HOST_ROOT 前缀下，不映射会扫描不到任何外部站点（自建站点仍显示，造成
-    「1Panel兼容/反向代理站点不展示」）。config_file 仍保存宿主机视角路径，
+    「外部兼容/反向代理站点不展示」）。config_file 仍保存宿主机视角路径，
     与 _apply_external_nginx_config 中的 host_path() 写回逻辑呼应。
     """
     found = []
@@ -489,7 +520,7 @@ def _discover_existing_sites() -> List[dict]:
                 "domain": "",
                 "enabled": True,
                 "external": True,  # 标记：来自服务器真实配置，面板只读展示
-                "source": source,  # 来源目录：nginx / 1panel（供「1Panel兼容」标签）
+                "source": source,  # 来源目录：nginx / external（供外部兼容标签）
                 "config_file": conf_path,
                 "created_at": "",
             })
@@ -507,8 +538,8 @@ def _find_external_site(site_id: str) -> Optional[dict]:
 def _apply_external_nginx_config(site: dict, enabled: bool):
     """把面板生成的 nginx server 配置写回该外部站点的真实 conf 文件。
 
-    外部站点来自服务器真实配置（如 1Panel /opt/1panel/www/conf.d），编辑后
-    直接改写其 config_file，使改动对真实网站生效，保持与 1Panel 站点一致。
+    外部站点来自服务器真实配置（如外部面板 /opt/*/www/conf.d），编辑后
+    直接改写其 config_file，使改动对真实网站生效，保持与外部面板站点一致。
     """
     conf_path = host_path(site.get("config_file") or "")
     if not conf_path:
@@ -589,8 +620,8 @@ def _site_server_name(site: dict) -> str:
 def _nginx_site_config(site: dict) -> str:
     """根据站点类型生成 nginx http server 配置。
 
-    在 1Panel/容器化 openresty 下，站点常经 CDN 用 https(443) 回源，
-    只 listen 80 会落到默认 443 server 返回 404；故检测到 1Panel 默认
+    在外部面板/容器化 openresty 下，站点常经 CDN 用 https(443) 回源，
+    只 listen 80 会落到默认 443 server 返回 404；故检测到外部面板默认
     证书时额外生成一个 443 ssl server，保证 443 也命中该站点。
     """
     site_type = site.get("type", SITE_TYPE_STATIC)
@@ -669,14 +700,13 @@ def _nginx_site_config(site: dict) -> str:
     servant.extend(_content())
     servant.append("}")
 
-    # 1Panel 容器化 openresty：额外 443 ssl server（复用默认证书），
+    # 外部面板容器化 openresty：额外 443 ssl server（复用默认证书），
     # 避免 CDN/浏览器走 https(443) 回源时落到默认 server 而 404。
     if webserver.is_openresty() and not enable_ssl:
         # 宿主挂载源（检测文件是否存在）与容器内挂载点（写入配置）不同：
         # 宿主机 ../conf/ssl -> 容器 /usr/local/openresty/nginx/conf/ssl
-        host_cert = "/opt/1panel/apps/openresty/openresty/conf/ssl/fullchain.pem"
-        host_key = "/opt/1panel/apps/openresty/openresty/conf/ssl/privkey.pem"
-        if os.path.isfile(host_path(host_cert)) and os.path.isfile(host_path(host_key)):
+        host_cert, host_key = _compat_openresty_ssl()
+        if host_cert and os.path.isfile(host_path(host_cert)) and os.path.isfile(host_path(host_key)):
             if port != 443:
                 cert = "/usr/local/openresty/nginx/conf/ssl/fullchain.pem"
                 key = "/usr/local/openresty/nginx/conf/ssl/privkey.pem"
@@ -759,13 +789,17 @@ def _apply_nginx_config(site_id: str, site: dict, enabled: bool):
         return
 
     conf_name = f"{site_id}.conf"
-    # 1Panel/容器化 openresty：站点 conf 直接落宿主机 conf.d（容器 conf.d 加载，
+    # 外部面板/容器化 openresty：站点 conf 直接落宿主机 conf.d（容器 conf.d 加载，
     # 与外部站点同目录），而标准 nginx 布局的 sites-available/enabled 不会被
-    # 该容器读入，会把自建站点写成“读不到”直到 404。检测到 1Panel 挂载点
+    # 该容器读入，会把自建站点写成“读不到”直到 404。检测到外部面板兼容目录
     # 时优先写 conf.d（普通文件，无需软链）；否则回退标准 sites-enabled 软链。
     conf_dir = None
-    if webserver.is_openresty() and os.path.isdir(host_path("/opt/1panel/www/conf.d")):
-        conf_dir = host_path("/opt/1panel/www/conf.d")
+    if webserver.is_openresty():
+        for d in _compat_conf_dirs():
+            real_dir = host_path(d)
+            if os.path.isdir(real_dir):
+                conf_dir = real_dir
+                break
     if conf_dir is None:
         conf_dir = host_path(webserver.enabled_dir())
     conf = os.path.join(conf_dir, conf_name)

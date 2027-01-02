@@ -81,7 +81,7 @@ func webServerAvailable(engine string) bool {
 	if res.Code == 0 {
 		return true
 	}
-	// 容器化引擎（1Panel 等）：检查运行容器镜像名。
+	// 容器化引擎（外部面板容器）：检查运行容器镜像名。
 	ps := dockerRun(15*time.Second, "ps", "--format", "{{.Image}}")
 	if ps.Code == 0 {
 		for _, line := range strings.Split(ps.Stdout, "\n") {
@@ -737,7 +737,13 @@ func discoverExternalSites() []map[string]any {
 	if windowsTarget() {
 		return []map[string]any{}
 	}
-	dirs := []string{webServerBaseDir() + "/sites-available", webServerBaseDir() + "/sites-enabled", "/opt/1panel/www/conf.d"}
+	compatDirs := externalCompatConfDirs()
+	dirs := []string{webServerBaseDir() + "/sites-available", webServerBaseDir() + "/sites-enabled"}
+	dirs = append(dirs, compatDirs...)
+	compatSet := map[string]bool{}
+	for _, d := range compatDirs {
+		compatSet[d] = true
+	}
 	// 记录「真实文件路径 -> out 中的下标」：sites-available 通常先于 sites-enabled 扫描，
 	// 遇到 sites-enabled 里的同一配置时要把对应条目标记为启用，而不是直接跳过。
 	seenIdx := map[string]int{}
@@ -771,8 +777,7 @@ func discoverExternalSites() []map[string]any {
 			} else {
 				resolved = resolveHostViewPath(confPath)
 			}
-			enabled := strings.Contains(confPath, "sites-enabled") ||
-				(dir == "/opt/1panel/www/conf.d")
+			enabled := strings.Contains(confPath, "sites-enabled") || compatSet[dir]
 			if idx, dup := seenIdx[resolved]; dup {
 				if enabled {
 					out[idx]["enabled"] = true
@@ -794,8 +799,8 @@ func discoverExternalSites() []map[string]any {
 			index++
 			id := extSiteID(serverName, index)
 			source := "nginx"
-			if strings.Contains(dir, "1panel") {
-				source = "1panel"
+			if compatSet[dir] {
+				source = "external"
 			}
 			site := map[string]any{
 				"id": id, "name": serverName, "type": siteTypeStatic,
@@ -977,9 +982,35 @@ func hostConfIncludeFiles(pattern string) []string {
 	return out
 }
 
+// externalCompatConfDirs 探测宿主机上「外部面板兼容布局」的站点配置目录。
+// 许多外部面板把站点配置放在 /opt/<vendor>/www/conf.d（容器内由 conf.d 加载），
+// 这里用通配符泛化匹配，不绑定具体面板品牌。
+func externalCompatConfDirs() []string {
+	const pattern = "/opt/*/www/conf.d"
+	out := []string{}
+	if remoteActive() {
+		res := HostShell(10*time.Second, "ls -1d "+pattern+" 2>/dev/null")
+		for _, line := range strings.Split(strings.TrimSpace(res.Stdout), "\n") {
+			if p := strings.TrimSpace(line); p != "" {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+	matches, _ := filepath.Glob(HostPath(pattern))
+	for _, m := range matches {
+		if st, err := os.Stat(m); err == nil && st.IsDir() {
+			out = append(out, UnhostPath(m))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // resolveExternalSiteConf 读取外部站点主配置并展开 include 的片段。
-// 1Panel 把反向代理 location 写在 /www/sites/<域名>/proxy/*.conf 中，
-// 宿主实际路径位于 /opt/1panel/www/sites/...，需要按该映射展开后再解析。
+// 外部面板常把反向代理 location 写在 /www/sites/<域名>/proxy/*.conf 中
+// （容器内视角），而主配置在宿主机 /opt/<vendor>/www/conf.d/ 下，
+// 需要按主配置所在的外部面板根目录展开后再解析。
 func resolveExternalSiteConf(confPath string) (string, bool) {
 	data, err := HostReadBytes(confPath)
 	if err != nil {
@@ -990,8 +1021,12 @@ func resolveExternalSiteConf(confPath string) (string, bool) {
 	seen := map[string]bool{}
 	for _, m := range externalConfIncludeRe.FindAllStringSubmatch(main, -1) {
 		pattern := strings.TrimSpace(m[1])
-		if strings.HasPrefix(pattern, "/www/sites/") {
-			pattern = "/opt/1panel/www/sites/" + strings.TrimPrefix(pattern, "/www/sites/")
+		if strings.HasPrefix(pattern, "/www/") {
+			// 容器内视角 /www/... 映射到主配置所属的外部面板根目录
+			//（例如 /opt/<vendor>/www/conf.d/x.conf → /opt/<vendor>/www/...）。
+			if idx := strings.Index(confPath, "/www/conf.d/"); idx >= 0 {
+				pattern = confPath[:idx] + pattern
+			}
 		}
 		if !strings.HasPrefix(pattern, "/") {
 			continue

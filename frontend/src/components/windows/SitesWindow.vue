@@ -65,8 +65,8 @@
             <td>{{ s.name }}</td>
             <td>
               <span class="type-badge">{{ typeLabel(s.type) }}</span>
-              <!-- 从 1Panel 面板扫出来接管的站点单独打标，提醒管理员这不是本面板创建的 -->
-              <span v-if="s.source === '1panel'" class="tag-1p">1Panel兼容</span>
+              <!-- 从 外部面板扫出来接管的站点单独打标，提醒管理员这不是本面板创建的 -->
+              <span v-if="s.source === 'external'" class="tag-ext">外部兼容</span>
             </td>
             <td>{{ displayServerName(s) }}</td>
             <td class="mono">{{ displayTarget(s) }}</td>
@@ -410,7 +410,7 @@ th { background: var(--g-surface-muted); position: sticky; top: 0; }
 .badge.off { background: var(--g-surface-soft); color: var(--g-text-muted); }
 .badge.maint { background: #fee2e2; color: var(--g-text-danger); }
 .type-badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; background: #e6f4ff; color: var(--g-text-selected); }
-.tag-1p { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 6px; font-size: 10px; background: #e6f4ff; color: var(--g-text-selected); border: 1px solid rgba(10, 132, 255, 0.35); white-space: nowrap; }
+.tag-ext { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 6px; font-size: 10px; background: #e6f4ff; color: var(--g-text-selected); border: 1px solid rgba(10, 132, 255, 0.35); white-space: nowrap; }
 
 /* 右键菜单 */
 .empty { text-align: center; color: var(--g-text-muted); padding: 24px; }

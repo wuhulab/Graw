@@ -8,6 +8,8 @@
 ## [Unreleased]
 
 ### Added
+- **社区插件系统（GitHub 连接）**：面板支持把 GitHub 仓库直接作为插件源接入「应用商店 → 插件专区」——仓库根目录提供 `plugin.yml`（单插件项目）或 `index.json`（多插件目录）即可；新增 `GET/POST /api/plugins/sources`、`POST /api/plugins/sources/remove|refresh` 与公开图标路由 `/api/plugins/community/icons/{id}`，`/api/plugins/catalog` 聚合官方商店与已连接 GitHub 源（按 ID 去重、官方优先、解析缓存 10 分钟）；安装请求支持 `source: github:owner/repo[@ref]`（兼容 `owner/repo` 与 github.com URL），前端插件专区新增「社区插件源 · GitHub 连接」管理条与社区徽标
+- **Foxcode 拆分为独立插件项目**：插件项目迁至独立 GitHub 仓库 <https://github.com/wuhulab/Graw-Plugin-FoxCode>（`plugin.yml` + 图标 + 英文翻译 + README），并同步加入 `Graw-app-store` 插件专区索引（`homepage` / `source` 指向新仓库）；既可通过社区 GitHub 源连接安装，也可从应用商店插件专区直接安装
 - **Foxcode 拆分为插件**：`Graw-app-store/plugins/foxcode/` 新增 `kind: panel` 面板插件清单（`module: foxcode`，含图标与英文翻译），`pluginPanelModules` 白名单与 `index.json` 同步加入 `foxcode`；前端桌面 / 侧边栏 / 全局搜索的 Foxcode 入口按插件启用状态门控，安装后点击仍打开终端并自动输入 `foxcode` 命令启动
 - **frp / VPN / 内网映射 / AI 助手拆分为插件 + 应用商店「插件专区」**：
   - `Graw-app-store/plugins/` 新增 `frp`、`vpn`、`netmap`、`ai-assistant` 四个 `kind: panel` 面板插件清单（`plugin.yml` + 图标 + 英文翻译），`generate_index.py` 同步扫描 `plugins/` 并在 `index.json` 输出 `plugins` 与 `store.plugin_count`
@@ -45,6 +47,7 @@
 - **Release 变更摘要 CLI（graw-relnote）**：`backend-go/cmd/relnote` 根据两个 tag 之间的提交自动生成版本变更摘要，按提交前缀（feat / add / fix / 修复 等）归类并逐条列出每次提交，统计作者与 `Co-authored-by` 共同作者，附 GitHub compare 与单条提交链接；`--create` 直接创建 GitHub Release（同名已存在时改为更新，可安全重跑），新增 `.github/workflows/release.yml` 在每次推送 `v*` tag 后自动执行；本地预览 `cd backend-go && go run ./cmd/relnote --tag v1.9.2`
 
 ### Changed
+- **清理历史面板品牌字符**：移除文档 / 界面文案 / 注释 / 测试中的特定面板品牌字样（统一改用标准面板模式、外部面板兼容等中性表述），并把外部面板站点发现、访问日志探测与默认证书检测泛化为 `/opt/*/www/conf.d`、`/opt/*/www/sites/...`、`/opt/*/apps/openresty/...` 通配路径，`source` 标识由品牌值改为 `external`；同时清理 GitHub 仓库描述中的相关字样
 - **运维助手默认 API / 无限调用 / 审批模式**：默认模型接口改为 `https://fai.shunx.top/v1`；最大工具调用次数 `max_steps` 支持 `-1` 表示无限调用且默认 `-1`（正整数上限 100）；新增执行模式 `exec_mode`（`sole` 自动执行 / `approve` 执行前确认，默认 `approve`），审批模式下 `/api/opsassistant/chat` 返回待审批命令 `pending`，前端展示「批准执行 / 拒绝」按钮并通过新增的 `POST /api/opsassistant/approve` 续跑（审批单进程内保存 15 分钟、仅发起人可用、一次取用即失效并写审计）
 - **默认后端切换为 Go**：根 `Dockerfile`（docker-publish 多架构构建与 docker-compose 共用）改为「前端 Node 构建 → Go 交叉编译 → Alpine 运行时」；CI 新增 Go 编译/vet/测试 job，CodeQL 增加 Go 扫描；`start.sh` / `start.bat` 开发启动与 `graw.sh` / `graw.bat` 守护进程部署均改用 `backend-go`。Python/FastAPI 保留在 `backend/` 作为旧版实现与回归测试。
 
@@ -234,7 +237,7 @@
 - ShunX 安全入口
 
 ### Changed
-- 1Panel/OpenResty 兼容：自动发现外部真实站点（conf.d）并支持直接编辑
+- 外部面板/OpenResty 兼容：自动发现外部真实站点（conf.d）并支持直接编辑
 - 防火墙规则统一（reconcile）与 Docker 端口出入站双链管控
 
 ## [1.4.10] / [1.4.9.1] / [1.4.9] / [1.4.8] / [1.4.7.x] / [1.4.6] / [1.4.5]

@@ -19,7 +19,6 @@
       </select>
       <span v-else class="ttl-head-title">{{ $t('toolDock.taskLogEmpty') }}</span>
       <span v-if="current" class="ttl-badge" :class="current.status">{{ statusText(current) }}</span>
-      <span v-if="current && current.status === 'running'" class="ttl-live">● {{ $t('taskcenter.liveUpdate') }}</span>
     </div>
 
     <div v-if="!tasks.length" class="ttl-empty">{{ $t('toolDock.taskLogEmpty') }}</div>
@@ -197,13 +196,6 @@ onUnmounted(() => {
 .ttl-badge.running { background: #3b1616; color: #f85149; }
 .ttl-badge.error { background: #3b1616; color: #f85149; }
 .ttl-badge.completed { background: #123324; color: #3fb950; }
-.ttl-live {
-  flex: none;
-  font-size: 11px;
-  color: #4da3ff;
-  animation: ttl-blink 1.2s infinite;
-}
-@keyframes ttl-blink { 50% { opacity: 0.4; } }
 
 .ttl-empty,
 .ttl-no-logs {

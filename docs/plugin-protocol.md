@@ -72,6 +72,7 @@ description: "..."        # 必填，简介（多行用 > 或 |）
 author: "Graw Team"       # 可选，作者
 category: "面板/工具"      # 可选，分类（自由文本）
 homepage: "https://..."   # 可选，项目主页
+source: "https://..."     # 可选，源码仓库（如 GitHub 项目地址，仅 http/https）
 icon: icon.png            # 可选，图标文件名（面板预留）
 
 # 插件类型：app（默认，Docker Compose 应用）或 panel（面板内置能力插件）
@@ -125,7 +126,12 @@ tags:                     # 可选，标签
 | `GET  /api/plugins/settings` | 读取插件功能总开关（始终可用） |
 | `PUT  /api/plugins/settings` | 写入插件功能总开关（`{enabled}`，需重启面板完全生效） |
 | `GET  /api/plugins/enabled` | 当前已启用的面板插件模块（登录即可读取，供前端门控入口） |
-| `GET  /api/plugins/catalog` | 插件专区目录（商店索引 `plugins` + 本机安装状态合并） |
+| `GET  /api/plugins/catalog` | 插件专区目录（商店索引 `plugins` + 已连接的 GitHub 社区插件源 + 本机安装状态合并；`?refresh=1` 刷新社区源缓存） |
+| `GET  /api/plugins/sources` | 已连接的 GitHub 社区插件源列表（含解析出的插件数与错误状态） |
+| `POST /api/plugins/sources` | 连接一个 GitHub 插件源（`{url}`：`owner/repo`、`github:owner/repo[@ref]` 或 github.com 仓库地址） |
+| `POST /api/plugins/sources/remove` | 断开一个 GitHub 插件源（`{repo}`） |
+| `POST /api/plugins/sources/refresh` | 清空社区插件源解析缓存（下次目录请求重新拉取 GitHub） |
+| `GET  /api/plugins/community/icons/{id}` | 社区插件图标（公开路由，由面板缓存后同源提供，满足 CSP） |
 | `GET  /api/plugins/protocol` | 协议信息（版本/能力清单/本地示例插件） |
 | `GET  /api/plugins` | 已安装插件列表（脱敏，不含令牌） |
 | `GET  /api/plugins/{id}` | 插件详情 |
@@ -157,7 +163,7 @@ tags:                     # 可选，标签
 | 字段 | 说明 |
 | --- | --- |
 | `id` | 必填，插件 ID（同时用于本地示例目录定位） |
-| `source` | 清单来源：`local`（`Graw-app-store/plugins/<id>/` 或 `app-store/plugins/<id>/`）、`dir:<路径>`（调试）、或 `http(s)://...`（远程 `plugin.yml` URL，带 SSRF 防护） |
+| `source` | 清单来源：`local`（`Graw-app-store/plugins/<id>/` 或 `app-store/plugins/<id>/`）、`dir:<路径>`（调试）、`github:owner/repo[@ref]`（GitHub 仓库根目录 `plugin.yml`，支持 `owner/repo` 简写与 `https://github.com/owner/repo` 地址）、或 `http(s)://...`（远程 `plugin.yml` URL，带 SSRF 防护） |
 | `panel_url` | 面板对外地址，注入 `GRAW_PANEL_URL`。插件容器需据此访问面板 |
 | `port` | 外部映射端口；缺省取清单 `entry.port` |
 | `pull` | 安装前是否 `docker compose pull` |
@@ -165,6 +171,27 @@ tags:                     # 可选，标签
 
 安装成功响应包含 **`token`（明文，仅返回本次）**，请提示管理员妥善保存；
 遗失可调用「轮换令牌」重新获取。
+
+### 3.2 社区插件源（GitHub 连接）
+
+社区生态的插件项目可以直接托管在 GitHub 仓库中，面板通过「GitHub 连接」把它们聚合进
+「应用商店 → 插件专区」，无需把清单合并进官方商店索引：
+
+- **连接方式**：`POST /api/plugins/sources` 传入仓库地址（`owner/repo`、`github:owner/repo@ref`
+  或 `https://github.com/owner/repo`），面板会立即拉取并校验仓库内容，确认有效后持久化到
+  `data/plugin_sources.json`；
+- **仓库形态**（二选一，推荐单插件项目用前者）：
+  1. 根目录 `plugin.yml`：一个仓库就是一个插件项目（可附 `icon.svg` / `icon.png`、`i18n.en.yml`、`README.md`）；
+  2. 根目录 `index.json`：多插件目录，`plugins` 数组内每项含 `id` 与可选 `manifest_url`
+     （缺省取 `plugins/<id>/plugin.yml`）；
+- **目录聚合**：`GET /api/plugins/catalog` 会把已连接仓库解析出的插件合并到插件专区（按插件 ID
+  去重，官方商店条目优先），条目带 `community: true`、`repo`、`repo_url`、`manifest_url` 字段；
+- **安装**：可直接安装社区插件（前端使用其 `manifest_url`，或 API 传 `source: "github:owner/repo"`）；
+  远程拉取统一走 `fetchAppURL`（SSRF 防护 + 响应大小限制），解析结果缓存 10 分钟；
+- **图标**：社区插件图标会抓取并缓存到 `data/plugin_sources/icons/`，由
+  `/api/plugins/community/icons/{id}` 同源提供（面板 CSP `img-src 'self'` 限制下仍可显示）；
+- **参考项目**：FoxCode 插件独立仓库 <https://github.com/wuhulab/Graw-Plugin-FoxCode>
+  （连接该仓库后即可在插件专区安装 Foxcode）。
 
 ---
 

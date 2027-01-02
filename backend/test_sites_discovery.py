@@ -4,7 +4,7 @@ test_sites_discovery.py - 网站「真实站点发现」单元测试
 覆盖：
   - server_name / root 从 nginx 配置的解析（含 location 块剔除）
   - 外部站点 id 生成（避免与自建冲突）
-  - _existing_site_dirs 含 1Panel 目录
+  - _existing_site_dirs 含外部面板兼容目录
   - _discover_existing_sites 在 mock 目录下识别 .conf 站点
 """
 import os
@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__)))
 
 from app.routers import sites  # noqa: E402
 
-# 1Panel 风格真实配置：含 location 块内 root + server 块 root
+# 外部面板风格真实配置：含 location 块内 root + server 块 root
 SAMPLE_CONF = """server {
     listen 80 ;
     server_name graw-test-1p.shunx.top;
@@ -41,7 +41,7 @@ PROXY_CONF = """server {
 }
 """
 
-# 1Panel：主配置含 root，经 include 的方式挂载反代片段（location ^~ /）
+# 外部面板：主配置含 root，经 include 的方式挂载反代片段（location ^~ /）
 MOD_CONF = """server {
     listen 15874 ;
     server_name graw-test-1p.shunx.top;
@@ -132,14 +132,17 @@ class NginxParseTest(unittest.TestCase):
 
 
 class ExistingDirsTest(unittest.TestCase):
-    def test_includes_1panel(self):
-        dirs = sites._existing_site_dirs()
-        self.assertIn("/opt/1panel/www/conf.d", [x["path"] for x in dirs])
-        self.assertIn("1panel", [x.get("source") for x in dirs])
+    def test_includes_compat_dir(self):
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "opt/panelvendor/www/conf.d"))
+            with mock.patch("app.hostfs.HOST_ROOT", root):
+                dirs = sites._existing_site_dirs()
+        self.assertIn("/opt/panelvendor/www/conf.d", [x["path"] for x in dirs])
+        self.assertIn("external", [x.get("source") for x in dirs])
 
     def test_dirs_have_source(self):
         for d in sites._existing_site_dirs():
-            self.assertIn(d.get("source"), ("nginx", "1panel"))
+            self.assertIn(d.get("source"), ("nginx", "external"))
 
 
 class DiscoverTest(unittest.TestCase):
@@ -162,18 +165,18 @@ class DiscoverTest(unittest.TestCase):
         self.assertEqual(item["config_file"], conf)
         self.assertEqual(item["source"], "nginx")
 
-    def test_discovers_1panel_source(self):
-        # 来自 1Panel 目录的站点应标记 source=1panel
+    def test_discovers_external_source(self):
+        # 来自外部面板兼容目录的站点应标记 source=external
         with tempfile.TemporaryDirectory() as d:
             conf = os.path.join(d, "graw-test.conf")
             with open(conf, "w", encoding="utf-8") as f:
                 f.write(SAMPLE_CONF)
             with mock.patch.object(
                 sites, "_existing_site_dirs",
-                return_value=[{"path": d, "source": "1panel"}],
+                return_value=[{"path": d, "source": "external"}],
             ):
                 found = sites._discover_existing_sites()
-        self.assertEqual(found[0]["source"], "1panel")
+        self.assertEqual(found[0]["source"], "external")
 
     def test_skips_non_conf(self):
         with tempfile.TemporaryDirectory() as d:
@@ -200,48 +203,48 @@ class DiscoverTest(unittest.TestCase):
 class HostRootDiscoverTest(unittest.TestCase):
     """容器 /host 挂载模式（HOST_ROOT=/host）下的外部站点发现。
 
-    真实站点配置位于宿主机 /opt/1panel/www/conf.d，容器内实际路径带 HOST_ROOT
+    真实站点配置位于宿主机 /opt/panelvendor/www/conf.d，容器内实际路径带 HOST_ROOT
     前缀。发现逻辑必须经 host_path() 映射，否则在容器内找不到目录而漏掉全部
-    1Panel/openresty 外部站点（用户报告的场景）。
+    外部面板/openresty 外部站点（用户报告的场景）。
     """
 
     def _host_root(self):
         # 返回一个临时目录作为 HOST_ROOT，宿主视角目录挂在它下面
         return tempfile.TemporaryDirectory()
 
-    def test_discovers_1panel_sites_under_host_root(self):
-        # 宿主 /opt/1panel/www/conf.d 在容器内为 <host_root>/opt/1panel/www/conf.d
+    def test_discovers_compat_sites_under_host_root(self):
+        # 宿主 /opt/panelvendor/www/conf.d 在容器内为 <host_root>/opt/panelvendor/www/conf.d
         with self._host_root() as root:
-            conf_dir = os.path.join(root, "opt/1panel/www/conf.d")
+            conf_dir = os.path.join(root, "opt/panelvendor/www/conf.d")
             os.makedirs(conf_dir)
             with open(os.path.join(conf_dir, "hk6-a-1p.shunx.top.conf"), "w", encoding="utf-8") as f:
                 f.write(PROXY_CONF)
             with mock.patch("app.hostfs.HOST_ROOT", root):
                 with mock.patch.object(
                     sites, "_existing_site_dirs",
-                    return_value=[{"path": "/opt/1panel/www/conf.d", "source": "1panel"}],
+                    return_value=[{"path": "/opt/panelvendor/www/conf.d", "source": "external"}],
                 ):
                     found = sites._discover_existing_sites()
         self.assertEqual(len(found), 1)
         item = found[0]
         self.assertEqual(item["name"], "graw-proxy.shunx.top")
         self.assertEqual(item["type"], "proxy")
-        self.assertEqual(item["source"], "1panel")
+        self.assertEqual(item["source"], "external")
         self.assertTrue(item["external"])
         # config_file 保存宿主机视角路径，供外部站点编辑写回时二次 host_path
         self.assertEqual(
             os.path.normpath(item["config_file"]),
-            os.path.normpath("/opt/1panel/www/conf.d/hk6-a-1p.shunx.top.conf"),
+            os.path.normpath("/opt/panelvendor/www/conf.d/hk6-a-1p.shunx.top.conf"),
         )
 
     def test_resolve_site_conf_inlines_proxy_under_host_root(self):
-        # 容器模式下主配置的 include（/www/sites -> /opt/1panel/www/sites -> /host 前缀）
-        # 也要能读到反代片段，才能把 1Panel 反代站点识别为 proxy 而非 static
+        # 容器模式下主配置的 include（/www/sites -> /opt/panelvendor/www/sites -> /host 前缀）
+        # 也要能读到反代片段，才能把外部面板反代站点识别为 proxy 而非 static
         with self._host_root() as root:
-            conf_path = os.path.join(root, "opt/1panel/www/conf.d/hk6-a-1p.shunx.top.conf")
+            conf_path = os.path.join(root, "opt/panelvendor/www/conf.d/hk6-a-1p.shunx.top.conf")
             os.makedirs(os.path.dirname(conf_path))
             # MOD_CONF 的 include 指向 graw-test-1p.shunx.top 的 proxy 目录
-            site_root = os.path.join(root, "opt/1panel/www/sites/graw-test-1p.shunx.top/proxy")
+            site_root = os.path.join(root, "opt/panelvendor/www/sites/graw-test-1p.shunx.top/proxy")
             os.makedirs(site_root)
             with open(conf_path, "w", encoding="utf-8") as f:
                 f.write(MOD_CONF)  # 主配置：server_name + include /www/sites/.../proxy/*.conf
@@ -249,27 +252,27 @@ class HostRootDiscoverTest(unittest.TestCase):
                 f.write(MOD_PROXY_CONF)
             with mock.patch("app.hostfs.HOST_ROOT", root):
                 conf = sites._resolve_site_conf(
-                    "/opt/1panel/www/conf.d/hk6-a-1p.shunx.top.conf"
+                    "/opt/panelvendor/www/conf.d/hk6-a-1p.shunx.top.conf"
                 )
         self.assertEqual(sites._parse_server_name(conf), "graw-test-1p.shunx.top")
         self.assertEqual(sites._parse_proxy_pass(conf), "http://127.0.0.1:15874")
 
-    def test_discover_1panel_proxy_under_host_root(self):
-        # 完整链路：1Panel 反代站点（主配置 + include 片段）在容器模式下应被发现为 proxy
+    def test_discover_compat_proxy_under_host_root(self):
+        # 完整链路：外部面板反代站点（主配置 + include 片段）在容器模式下应被发现为 proxy
         with self._host_root() as root:
-            conf_dir = os.path.join(root, "opt/1panel/www/conf.d")
+            conf_dir = os.path.join(root, "opt/panelvendor/www/conf.d")
             os.makedirs(conf_dir)
             conf_path = os.path.join(conf_dir, "hk6-a-1p.shunx.top.conf")
             with open(conf_path, "w", encoding="utf-8") as f:
                 f.write(MOD_CONF)
-            proxy_dir = os.path.join(root, "opt/1panel/www/sites/graw-test-1p.shunx.top/proxy")
+            proxy_dir = os.path.join(root, "opt/panelvendor/www/sites/graw-test-1p.shunx.top/proxy")
             os.makedirs(proxy_dir)
             with open(os.path.join(proxy_dir, "root.conf"), "w", encoding="utf-8") as f:
                 f.write(MOD_PROXY_CONF)
             with mock.patch("app.hostfs.HOST_ROOT", root):
                 with mock.patch.object(
                     sites, "_existing_site_dirs",
-                    return_value=[{"path": "/opt/1panel/www/conf.d", "source": "1panel"}],
+                    return_value=[{"path": "/opt/panelvendor/www/conf.d", "source": "external"}],
                 ):
                     found = sites._discover_existing_sites()
         self.assertEqual(len(found), 1)
@@ -277,7 +280,7 @@ class HostRootDiscoverTest(unittest.TestCase):
         self.assertEqual(item["domains"], ["graw-test-1p.shunx.top"])
         self.assertEqual(item["type"], "proxy")
         self.assertEqual(item["reverse_proxy"], "http://127.0.0.1:15874")
-        self.assertEqual(item["source"], "1panel")
+        self.assertEqual(item["source"], "external")
 
 
 class EditExternalTest(unittest.TestCase):

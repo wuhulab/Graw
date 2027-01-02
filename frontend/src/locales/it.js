@@ -1163,7 +1163,6 @@ export default {
     statusRunning: 'In esecuzione',
     statusFailed: 'Non riuscita',
     statusCompleted: 'Completata',
-    liveUpdate: 'Aggiornamento in tempo reale',
     waitingOutput: 'In attesa di output',
     appLabel: 'Applicazione',
     containerLabel: 'Contenitore',

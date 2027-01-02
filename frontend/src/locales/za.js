@@ -1167,7 +1167,6 @@ export default {
     statusRunning: 'Okyawh',
     statusFailed: 'Mbouj ndaej',
     statusCompleted: 'Caez liux',
-    liveUpdate: 'Sizsei gengsim',
     waitingOutput: 'Cingq deq guh ok',
     appLabel: 'Yunghheih',
     containerLabel: 'Yungzheih',

@@ -604,7 +604,7 @@ export default {
     saveFailed: 'ἀποτυχία ἀποθήκης: {error} (保存失败/apotychía apothḗkēs)',
     daysInvalid: 'αἱ ἡμέραι τηρήσεως δεῖ εἶναι ἀκέραιος 1-365 (保留天数需为 1-365 的整数/hai hēmérai tērḗseōs)',
   },
-  // 标准面板模式（1Panel 式侧边栏布局）界面文案
+  // 标准面板模式（侧边栏布局）界面文案
   panel: {
     home: 'οἶκος (主页/oîkos)',
     toggleSidebar: 'συστολὴ ἢ ἔκτασις τῆς πλευρᾶς (收起 / 展开侧边栏/systolḕ ē éktasis)',
@@ -1204,7 +1204,6 @@ export default {
     statusRunning: 'τρέχει (运行中/tréchei)',
     statusFailed: 'ἀποτυχία (失败/apotychía)',
     statusCompleted: 'ἐτελέσθη (已完成/etelésthē)',
-    liveUpdate: 'ζῶσα ἀνανέωσις (实时更新/zôsa ananéōsis)',
     waitingOutput: 'ἀναμένει ἔξοδον (等待输出/anaménei éxodon)',
     appLabel: 'ἐφαρμογή (应用/epharmogḗ)',
     containerLabel: 'ἀγγεῖον (容器/angeîon)',
@@ -1699,9 +1698,9 @@ Graw 社区应用商店（以下简称"本商店"）是由 ShunX 公益母团队
     shortcutLabelColor: 'χρῶμα τῶν γραμμάτων τῶν ἐφαρμογῶν τῆς ἐπιφανείας (桌面应用文字颜色/chrôma tôn grammátōn)',
     shortcutLabelStroke: 'μέλαν περίγραμμα περὶ τὰ γράμματα τῆς ἐπιφανείας (桌面应用文字添加黑边/mélan perígramma)',
     shortcutLabelStrokeHint: 'μετὰ τὴν ἐνεργοποίησιν τὰ γράμματα μέλαν περίγραμμα ἔχει καὶ ἐπὶ λαμπρῶν τοίχων σαφέστερα γίγνεται. (开启后文字带黑色描边，在浅色壁纸上更清晰。/metà tḕn energopoíēsin)',
-    // 标准面板模式（1Panel 式侧边栏布局）
+    // 标准面板模式（侧边栏布局）
     panelModeTitle: 'τρόπος κανονικοῦ πίνακος (标准面板模式/trópos kanonikoû pínakos)',
-    panelModeHint: 'μετὰ τὴν ἐνεργοποίησιν ἡ ὄψις γίγνεται ὡς ὁ πίναξ 1Panel μετὰ πλευρᾶς, ἀντὶ τοῦ συστήματος ἐπιφανείας καὶ θυρίδων· αὐτίκα ἐνεργεῖ. (启用后界面切换为 1Panel 式侧边栏布局，替代桌面/窗口系统，即改即生效。/metà tḕn energopoíēsin hē ópsis gígnetai)',
+    panelModeHint: 'μετὰ τὴν ἐνεργοποίησιν ἡ ὄψις γίγνεται ὡς ὁ πίναξ 标准面板 μετὰ πλευρᾶς, ἀντὶ τοῦ συστήματος ἐπιφανείας καὶ θυρίδων· αὐτίκα ἐνεργεῖ. (启用后界面切换为标准面板式侧边栏布局，替代桌面/窗口系统，即改即生效。/metà tḕn energopoíēsin hē ópsis gígnetai)',
     panelMode: 'ἐνεργοποίησις τοῦ τρόπου τοῦ πίνακος (启用面板模式/energopoíēsis toû trópou)',
     panelModeOn: 'ἐνεργόν (已启用/energón)',
     panelModeOff: 'οὐκ ἐνεργόν (未启用/ouk energón)',

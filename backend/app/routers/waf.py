@@ -106,7 +106,7 @@ def _save_logs(logs: list):
 def _load_sites() -> list:
     """读取站点列表（自建 sites.json + 外部真实站点），用于下拉与存在性校验。
 
-    外部站点（如 1Panel 兼容站点）不在 sites.json，仅在发现结果中动态存在，
+    外部站点（如外部面板兼容站点）不在 sites.json，仅在发现结果中动态存在，
     因此这里合并返回，保证 WAF 能对「网站」里配置过的站点正常选择与保存。
     """
     try:

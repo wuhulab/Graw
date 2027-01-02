@@ -286,6 +286,9 @@ func validatePluginManifest(raw map[string]any) (map[string]any, error) {
 			manifest[f] = cropText(val, 2000)
 		}
 	}
+	if src := strings.TrimSpace(str(raw["source"])); strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
+		manifest["source"] = cropText(src, 2048)
+	}
 	if composeURL := strings.TrimSpace(str(raw["compose_url"])); strings.HasPrefix(composeURL, "http://") || strings.HasPrefix(composeURL, "https://") {
 		manifest["compose_url"] = cropText(composeURL, 2048)
 	}
@@ -660,8 +663,9 @@ func localPluginCatalog() []map[string]any {
 				"id": str(manifest["id"]), "name": str(manifest["name"]),
 				"description": str(manifest["description"]), "category": str(manifest["category"]),
 				"version": str(manifest["version"]), "author": str(manifest["author"]),
-				"homepage": str(manifest["homepage"]), "kind": str(manifest["kind"]),
-				"module": str(manifest["module"]), "tags": manifest["tags"],
+				"homepage": str(manifest["homepage"]), "source": str(manifest["source"]),
+				"kind": str(manifest["kind"]), "module": str(manifest["module"]),
+				"tags": manifest["tags"],
 				"icon": "/api/appstore/icons/" + str(manifest["id"]),
 			}
 			if entry["tags"] == nil {
@@ -690,6 +694,8 @@ func pluginCatalog() (string, []map[string]any) {
 	for _, entry := range entries {
 		entry["icon"] = "/api/appstore/icons/" + str(entry["id"])
 	}
+	// 合并通过 GitHub 连接的社区插件源（按插件 id 去重，官方商店条目优先）。
+	entries = mergeCommunityPlugins(entries)
 	return source, mergePluginInstalled(entries)
 }
 
@@ -703,7 +709,18 @@ func installPlugin(req pluginInstallRequest) (map[string]any, error) {
 		source = "local"
 	}
 	var ymlText, pdir, baseURL, sourceType string
+	ghRepo, ghRef, isGitHub, ghErr := parseGitHubInstallSource(source)
+	if ghErr != nil {
+		return nil, ghErr
+	}
 	switch {
+	case isGitHub:
+		// GitHub 仓库插件源：直接拉取仓库根目录 plugin.yml 作为清单。
+		text, manifestURL, _, err := resolveGitHubPluginManifest(ghRepo, ghRef)
+		if err != nil {
+			return nil, err
+		}
+		ymlText, baseURL, sourceType = text, manifestURL, "remote"
 	case source == "local" || strings.HasPrefix(source, "local:"):
 		lookID := pid
 		if strings.Contains(source, ":") {
@@ -965,11 +982,16 @@ func registerPluginRoutes(a *App) {
 	}
 
 	a.Get("/api/plugins/catalog", perm("appstore"), func(w http.ResponseWriter, r *http.Request) error {
+		if refresh := strings.TrimSpace(r.URL.Query().Get("refresh")); refresh == "1" || strings.EqualFold(refresh, "true") {
+			clearPluginSourceCache()
+		}
 		source, plugins := pluginCatalog()
 		return WriteJSON(w, 200, map[string]any{
 			"source": source, "count": len(plugins), "plugins": plugins,
 		})
 	})
+	// 社区插件源（GitHub 连接）：列表 / 连接 / 断开 / 刷新 / 图标同源提供。
+	registerPluginSourceRoutes(a)
 	a.Get("/api/plugins/protocol", adminOnly(), func(w http.ResponseWriter, r *http.Request) error {
 		return WriteJSON(w, 200, map[string]any{
 			"api_version": pluginAPIVersion, "capabilities": pluginCaps,

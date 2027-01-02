@@ -1,6 +1,6 @@
 # Graw
 
-Ein webbasiertes Serververwaltungspanel mit einem Interaktionsdesign „wie ein Desktop-Betriebssystem" (Fenster, Taskleiste, Desktop-Verknüpfungen), das zusätzlich einen Standard-Panelmodus im 1Panel-Stil bietet. Das Frontend nutzt Vue 3 + Vite, das Backend Go (Verzeichnis `backend-go/`, Standard-Backend); die alte Python/FastAPI-Implementierung bleibt unter `backend/`.
+Ein webbasiertes Serververwaltungspanel mit einem Interaktionsdesign „wie ein Desktop-Betriebssystem" (Fenster, Taskleiste, Desktop-Verknüpfungen), das zusätzlich einen Standard-Panelmodus bietet. Das Frontend nutzt Vue 3 + Vite, das Backend Go (Verzeichnis `backend-go/`, Standard-Backend); die alte Python/FastAPI-Implementierung bleibt unter `backend/`.
 
 Über den lokalen Rechner hinaus kann Graw weitere Hosts über einen **Agent-Tunnel + gepaarte Zugriffsschlüssel** als „untergeordnete Knoten" in ein einheitliches Panel einbinden: An einer Stelle den Host wechseln und die Container, Websites, Dateien, Terminals und Firewalls mehrerer Server verwalten.
 
@@ -88,10 +88,10 @@ Bedeutung der einzelnen Parameter (erforderlich, damit das Panel den Host vollst
 ## Funktionen
 
 - **Konten- und Berechtigungssystem** — JWT-basierte Benutzeranmeldung, Rollen (Administrator / normaler Benutzer), Kontoverwaltung, erzwungene Passwortänderung, Anmeldeprotokoll, Verwaltung der Online-Sitzungen (Online-Status wird anhand der Token-Gültigkeit und der letzten Aktivitätszeit bestimmt)
-- **Zwei Interface-Formen** — Desktop-ähnlicher Modus (Fenster / Taskleiste / Desktop-Verknüpfungen, mit Ziehen, Maximieren/Minimieren) und Standard-Panelmodus im 1Panel-Stil (gruppiertes Seitenleistenmenü + mehrere Tabs)
+- **Zwei Interface-Formen** — Desktop-ähnlicher Modus (Fenster / Taskleiste / Desktop-Verknüpfungen, mit Ziehen, Maximieren/Minimieren) und Standard-Panelmodus (gruppiertes Seitenleistenmenü + mehrere Tabs)
 - **Multi-Knoten-Verwaltung** — das Hauptpanel bindet untergeordnete Knoten über einen Agent-Tunnel + gepaarte Zugriffsschlüssel ein, mit SSH-Schlüsselverteilung, Host-Wechsel auf Anforderungsebene und Fähigkeits-Gating für entfernte untergeordnete Knoten
 - **Echtzeit-Systemüberwachung** — CPU, Speicher, Festplatte, Netzwerk und Last, in Echtzeit per WebSocket mit Daten und Diagrammen übertragen, plus Abfragen historischer Metriken
-- **Website-Verwaltung** — CRUD für virtuelle Hosts von Nginx / OpenResty / Apache, Start/Stopp, Generieren und Anzeigen der Konfiguration; Koexistenz mit 1Panel/OpenResty und automatische Erkennung externer Websites
+- **Website-Verwaltung** — CRUD für virtuelle Hosts von Nginx / OpenResty / Apache, Start/Stopp, Generieren und Anzeigen der Konfiguration; Koexistenz mit OpenResty und automatische Erkennung externer Websites
 - **WAF und Website-Erweiterungen** — Web Application Firewall (WAF), Rewrite-Regeln, Cache- und Website-Erweiterungskonfiguration, Website-Statistiken
 - **Datenbankverwaltung** — Verwaltung der Verbindungen zu MySQL / MariaDB / Redis / PostgreSQL / MongoDB, Durchsuchen von Datenbanken/Tabellen, Ausführen von SQL-/Redis-Befehlen, Analyse langsamer Abfragen
 - **Docker-Verwaltung** — Anzeigen, Starten, Stoppen, Logs und Ressourcenstatistiken von Containern und Images; kompatibel mit den Ausgabeformaten von docker und podman

@@ -2,7 +2,7 @@
 """
 test_webserver_remote.py - Web 引擎可用性在「容器化 Web 引擎」场景下的单元测试
 
-覆盖 1Panel 等把 openresty/nginx 跑在 Docker 容器里（宿主机无对应二进制）时，
+覆盖外部面板把 openresty/nginx 跑在 Docker 容器里（宿主机无对应二进制）时，
 webserver.available() 能通过容器回退检测将其识别为可用。
 """
 import os
@@ -25,7 +25,7 @@ def _fake_proc(rc=0, stdout="", stderr=""):
 class ContainerEngineDetectionTest(unittest.TestCase):
     def test_container_openresty_detected(self):
         """宿主机无 openresty 二进制，但容器内运行 openresty → available(openresty) 应 True。"""
-        proc = _fake_proc(0, "1panel/openresty:1.31.1.1-2-4-noble\n")
+        proc = _fake_proc(0, "vendor/openresty:1.31.1.1-2-4-noble\n")
         with mock.patch.object(webserver, "host_which", return_value=None), \
              mock.patch.object(webserver, "host_cmd", return_value=_fake_proc(127, "", "not found")), \
              mock.patch.object(webserver.node_manager, "host_shell", return_value=proc):

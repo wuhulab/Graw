@@ -1163,7 +1163,6 @@ export default {
     statusRunning: 'Đang chạy',
     statusFailed: 'Thất bại',
     statusCompleted: 'Hoàn tất',
-    liveUpdate: 'Cập nhật thời gian thực',
     waitingOutput: 'Chờ đầu ra',
     appLabel: 'Ứng dụng',
     containerLabel: 'Container',

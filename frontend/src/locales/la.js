@@ -1163,7 +1163,6 @@ export default {
     statusRunning: 'Currit',
     statusFailed: 'Defecit',
     statusCompleted: 'Confectum',
-    liveUpdate: 'Transmissio viva',
     waitingOutput: 'Exspectans exitum',
     appLabel: 'Applicatio',
     containerLabel: 'Receptaculum',

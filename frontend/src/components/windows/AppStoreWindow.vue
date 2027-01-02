@@ -44,7 +44,7 @@
       <button v-if="mode === 'store'" class="btn" :disabled="loading" @click="loadIndex(false)">
         {{ loading ? $t('common.loading') : $t('common.refresh') }}
       </button>
-      <button v-if="mode === 'plugin'" class="btn" :disabled="pluginsLoading" @click="loadPlugins">
+      <button v-if="mode === 'plugin'" class="btn" :disabled="pluginsLoading" @click="loadPlugins(true)">
         {{ pluginsLoading ? $t('common.loading') : $t('common.refresh') }}
       </button>
       <button class="btn" @click="emit('openAppStoreConfig', { indexUrl: configForm.index_url })"><Settings2 :size="14" /> {{ $t('appstore.indexConfig') }}</button>
@@ -114,6 +114,34 @@
       <div class="plugin-zone-hint">
         <Package :size="14" /> {{ $t('appstore.pluginsHint') }}
       </div>
+      <!-- 社区插件源（GitHub 连接）：添加仓库地址即可把社区插件项目接入插件专区 -->
+      <div class="community-bar">
+        <div class="community-head">
+          <Github :size="14" />
+          <span class="community-title">{{ $t('appstore.communityTitle') }}</span>
+          <span class="community-hint">{{ $t('appstore.communityHint') }}</span>
+        </div>
+        <div class="community-add">
+          <input v-model.trim="sourceInput" class="community-input" type="text"
+                 :placeholder="$t('appstore.communityPlaceholder')"
+                 @keyup.enter="addSource" />
+          <button class="btn primary" :disabled="sourceBusy" @click="addSource">
+            {{ sourceBusy ? $t('common.loading') : $t('appstore.communityConnect') }}
+          </button>
+        </div>
+        <div v-if="sources.length" class="source-list">
+          <div v-for="s in sources" :key="s.repo" class="source-item">
+            <a v-if="safeUrl(s.repo_url)" class="source-link" :href="safeUrl(s.repo_url)" target="_blank" rel="noopener">
+              <Github :size="12" /> {{ s.repo }}
+            </a>
+            <span class="source-count">{{ $t('appstore.communityPluginCount', { count: s.count || 0 }) }}</span>
+            <span v-if="s.error" class="source-err" :title="s.error">{{ s.error }}</span>
+            <button class="btn danger mini" :disabled="sourceBusy" @click="removeSource(s)">
+              {{ $t('appstore.communityDisconnect') }}
+            </button>
+          </div>
+        </div>
+      </div>
       <div v-if="pluginError" class="error-banner">
         <AlertTriangle :size="14" /> {{ pluginError }}
       </div>
@@ -134,11 +162,13 @@
               <div class="app-name">
                 <span class="name-text">{{ pluginName(p) }}</span>
                 <span class="app-tag plugin-kind">{{ p.kind === 'panel' ? $t('appstore.pluginKindPanel') : $t('appstore.pluginKindApp') }}</span>
+                <span v-if="p.community" class="app-tag plugin-community">{{ $t('appstore.pluginKindCommunity') }}</span>
               </div>
               <div class="app-id mono">{{ p.id }}<template v-if="p.module"> · {{ p.module }}</template></div>
             </div>
             <div class="card-actions">
               <a v-if="safeUrl(p.homepage)" class="icon-link" :href="safeUrl(p.homepage)" target="_blank" rel="noopener" :title="$t('appstore.officialWebsite')"><Globe :size="14" /></a>
+              <a v-if="safeUrl(p.source || p.repo_url)" class="icon-link" :href="safeUrl(p.source || p.repo_url)" target="_blank" rel="noopener" :title="$t('appstore.openSource')"><Github :size="14" /></a>
             </div>
           </div>
           <p class="app-desc">{{ pluginDesc(p) }}</p>
@@ -249,6 +279,10 @@ const pluginsLoading = ref(false)   // 插件目录加载中
 const pluginBusy = ref('')          // 正在安装/启停/卸载的插件 id（防重复点击）
 const pluginError = ref('')         // 插件操作错误提示
 const pluginCatalogSource = ref('local')   // 插件目录来源：local=本地商店目录，其它=远程索引
+// ---- 社区插件源（GitHub 连接） ----
+const sources = ref([])             // 已连接的 GitHub 插件源列表（含解析状态与插件数）
+const sourceInput = ref('')         // 待连接的 GitHub 仓库地址输入框
+const sourceBusy = ref(false)       // 连接/断开操作进行中（防重复点击）
 
 // 插件显示名/描述：复用应用商店的本地化读取，缺翻译回退默认中文
 function pluginName(p) {
@@ -270,17 +304,57 @@ const filteredPlugins = computed(() => {
   )
 })
 
-async function loadPlugins() {
+async function loadPlugins(refresh = false) {
   pluginsLoading.value = true
   pluginError.value = ''
   try {
-    const r = await pluginApi.catalog()
+    const r = await pluginApi.catalog(refresh)
     plugins.value = Array.isArray(r.plugins) ? r.plugins : []
     pluginCatalogSource.value = r.source || 'local'
+    // 社区插件源解析状态（失败不影响主目录展示）
+    try {
+      const s = await pluginApi.sources(refresh)
+      sources.value = Array.isArray(s.sources) ? s.sources : []
+    } catch (e) {
+      sources.value = []
+    }
   } catch (e) {
     pluginError.value = e?.response?.data?.detail || e?.message || String(e)
   } finally {
     pluginsLoading.value = false
+  }
+}
+
+// 连接一个 GitHub 插件源（仓库根目录含 plugin.yml 或 index.json）
+async function addSource() {
+  const raw = sourceInput.value.trim()
+  if (!raw || sourceBusy.value) return
+  sourceBusy.value = true
+  pluginError.value = ''
+  try {
+    await pluginApi.addSource(raw)
+    sourceInput.value = ''
+    await loadPlugins(true)
+  } catch (e) {
+    pluginError.value = e?.response?.data?.detail || e?.message || String(e)
+  } finally {
+    sourceBusy.value = false
+  }
+}
+
+// 断开一个 GitHub 插件源（已安装的插件不受影响，仅从目录移除来源）
+async function removeSource(s) {
+  if (sourceBusy.value) return
+  if (!confirm(t('appstore.communityDisconnectConfirm', { repo: s.repo }))) return
+  sourceBusy.value = true
+  pluginError.value = ''
+  try {
+    await pluginApi.removeSource(s.repo)
+    await loadPlugins(true)
+  } catch (e) {
+    pluginError.value = e?.response?.data?.detail || e?.message || String(e)
+  } finally {
+    sourceBusy.value = false
   }
 }
 
@@ -289,10 +363,13 @@ async function installPlugin(p) {
   pluginBusy.value = p.id
   pluginError.value = ''
   try {
-    // 本地商店目录优先 source=local（离线可用）；远程索引则用 manifest_url 拉取 plugin.yml
-    const src = String(pluginCatalogSource.value).startsWith('local') ? 'local' : (p.manifest_url || 'local')
+    // 社区插件始终走其 GitHub 清单 URL；官方插件在本地商店目录优先 source=local（离线可用），
+    // 远程索引则用 manifest_url 拉取 plugin.yml
+    const src = p.community && p.manifest_url
+      ? p.manifest_url
+      : (String(pluginCatalogSource.value).startsWith('local') ? 'local' : (p.manifest_url || 'local'))
     await pluginApi.install({ id: p.id, source: src, panel_url: window.location.origin })
-    await loadPlugins()
+    await loadPlugins(true)
     await loadPluginModules(true)
   } catch (e) {
     pluginError.value = e?.response?.data?.detail || e?.message || String(e)
@@ -524,7 +601,24 @@ onMounted(async () => {
 /* 插件专区 */
 .plugin-zone-hint { margin: 8px 12px 0; padding: 6px 10px; border-radius: 6px; background: var(--g-surface-muted); color: var(--g-text-muted); font-size: 11.5px; display: flex; align-items: center; gap: 6px; }
 .plugin-card .app-tag.plugin-kind { background: #e6f4ff; color: var(--g-text-selected); border: 1px solid #c7d2fe; }
+.plugin-card .app-tag.plugin-community { background: var(--g-surface-muted); color: var(--g-text-muted); border: 1px solid var(--g-border); }
 .plugin-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+/* 社区插件源（GitHub 连接） */
+.community-bar { margin: 8px 12px 0; padding: 8px 10px; border: 1px solid var(--g-border); border-radius: 8px; background: var(--g-surface); display: flex; flex-direction: column; gap: 8px; }
+.community-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--g-text); }
+.community-title { font-weight: 600; }
+.community-hint { color: var(--g-text-muted); font-size: 11.5px; }
+.community-add { display: flex; align-items: center; gap: 8px; }
+.community-input { flex: 1; min-width: 0; font-size: 12px; padding: 5px 10px; border: 1px solid var(--g-border); border-radius: 8px; background: var(--g-surface); color: var(--g-text); }
+.community-input:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.15); }
+.source-list { display: flex; flex-direction: column; gap: 6px; }
+.source-item { display: flex; align-items: center; gap: 8px; font-size: 11.5px; padding: 4px 6px; border-radius: 6px; background: var(--g-surface-muted); }
+.source-link { display: inline-flex; align-items: center; gap: 4px; color: var(--g-text-selected); text-decoration: none; font-family: Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-count { color: var(--g-text-muted); flex-shrink: 0; }
+.source-err { color: var(--g-text-danger); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-item .btn.mini { padding: 2px 8px; font-size: 11px; flex-shrink: 0; }
+.source-item .source-link { flex: 1; min-width: 0; }
 
 /* 免责声明弹窗 */
 .disc-modal-overlay {
