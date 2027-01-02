@@ -6,9 +6,11 @@
 
 ## 一个基于 Web 的服务器管理面板，采用「类桌面操作系统」的交互设计（窗口、任务栏、桌面快捷方式），并内置一套经典侧边栏风格的标准面板模式。前端使用 Vue 3 + Vite，后端使用 Go（`backend-go/`）。
 
-### 原本Python版本快照：[shunianssy/Graw-Python](https://github.com/shunianssy/Graw-Python)
+### 原本Python版本快照：[Graw-Python](https://github.com/shunianssy/Graw-Python)
 
-### FoxCode 社区插件示范：[wuhulab/Graw-Plugin-FoxCode](https://github.com/wuhulab/Graw-Plugin-FoxCode)
+### FoxCode 社区插件示范：[Graw-Plugin-FoxCode](https://github.com/wuhulab/Graw-Plugin-FoxCode)
+
+### Graw社区商店 [Graw-app-store](https://github.com/wuhulab/Graw-app-store)
 
 ### 在v1.9.0以后的版本正式迁移重构为go语言版本，python源代码文件暂时不删除，用于继续可能存在的缺失功能补丁
 
