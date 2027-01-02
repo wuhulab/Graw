@@ -28,7 +28,7 @@
 界面文案支持 **22 个语言包**（`frontend/src/locales/`）。
 
 - 当前版本：Go 后端 `backend-go/internal/graw/cfg.go` 的 `AppVersion = "1.8.1"`（版本号只在 Go 侧维护；Python 旧版 `backend/app/main.py` 的 `APP_VERSION` 不再同步）
-- 许可证：AGPLv3
+- 许可证：AGPLv3 + [Graw 额外许可凭证](./ADDITIONAL_LICENSE.md)（禁止商用、禁止 Anthropic 及其 Claude 使用等附加条款）
 - Docker 镜像命名空间：`shunx/graw`
 
 ---

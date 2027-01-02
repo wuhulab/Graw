@@ -308,6 +308,8 @@ Wenn Graw Ihnen geholfen hat, sind Sie herzlich eingeladen, dem Autor einen Kaff
 
 ## License
 
-Dieses Projekt wird als Open Source unter [AGPLv3](../LICENSE) veröffentlicht.
+Dieses Projekt wird als Open Source unter [AGPLv3](../LICENSE) veröffentlicht, ergänzt durch die [Graw Additional License Terms](../ADDITIONAL_LICENSE.md).
+
+Dieses Projekt wird von `https://www.shunx.top/` verwaltet und geleitet.
 
 Gemäß dem [Contributor License Agreement (CLA)](../CONTRIBUTING.md#7-贡献者许可协议cla) behält WuHuLaB das Recht, dieses Projekt (einschließlich Community-Beiträgen) für **kommerzielle Zwecke** zu nutzen und es unter einer **Closed-Source-(proprietären) Lizenz** weiterzulizenzieren oder zu verbreiten.

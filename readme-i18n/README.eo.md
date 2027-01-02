@@ -308,6 +308,8 @@ Se Graw helpis vin, vi estas bonvena pagi tason da kafo al la aŭtoro ☕
 
 ## License
 
-Ĉi tiu projekto estas publikigita kiel malfermita fonto sub [AGPLv3](../LICENSE).
+Ĉi tiu projekto estas publikigita kiel malfermita fonto sub [AGPLv3](../LICENSE), kun la [Graw Additional License Terms](../ADDITIONAL_LICENSE.md).
+
+Ĉi tiu projekto estas administrata kaj gvidata de `https://www.shunx.top/`.
 
 Laŭ la [Kontribuanta Permesila Interkonsento (CLA)](../CONTRIBUTING.md#7-贡献者许可协议cla), WuHuLaB retenas la rajton uzi ĉi tiun projekton (inkluzive de komunumaj kontribuoj) por **komercaj celoj** kaj repermisigi aŭ disdoni ĝin sub **fermitfonta (proprieta) permesilo**.

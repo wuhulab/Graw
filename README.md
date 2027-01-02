@@ -489,8 +489,8 @@ server: {
 
 ## License
 
-本项目以 [AGPLv3](./LICENSE) 开源发布。
+本项目以 [AGPLv3](./LICENSE) 开源发布，并附加 [Graw 额外许可凭证](./ADDITIONAL_LICENSE.md)
 
-本项目由 [ShunX Plan Lab](https://www.shunx.top/) 管理并领导
+本项目由 `https://www.shunx.top/` 管理并领导
 
 根据 [贡献者许可协议（CLA）](./CONTRIBUTING.md#7-贡献者许可协议cla)，WuHuLaB 保留将本项目（含社区贡献）用于**商业用途**并按**闭源（专有）许可**再许可或分发的权利。

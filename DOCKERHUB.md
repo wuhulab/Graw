@@ -122,4 +122,4 @@ Supported architectures: `linux/amd64`, `linux/arm64`.
 
 ## License
 
-Released under [AGPLv3](https://github.com/wuhulab/Graw/blob/main/LICENSE).
+Released under [AGPLv3](https://github.com/wuhulab/Graw/blob/main/LICENSE), subject to the [Graw Additional License Terms](https://github.com/wuhulab/Graw/blob/main/ADDITIONAL_LICENSE.md) (commercial use requires authorization from s@shunx.top; Anthropic and its Claude are prohibited from using this project in any way; Claude-generated code contributions are prohibited).

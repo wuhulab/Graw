@@ -99,6 +99,7 @@ type: feat / fix / docs / style / refactor / test / chore / build
 
 ### Review 前自查
 - [ ] 已阅读并同意第 7 节《贡献者许可协议（CLA）》
+- [ ] 已阅读并同意 [Graw 额外许可凭证](./ADDITIONAL_LICENSE.md)（禁止商用需授权、禁止 Anthropic 及其 Claude 以任何方式使用、禁止提交 Claude 生成的代码）
 - [ ] 已通读 `AGENTS.md`，改动符合鉴权/持久化/多节点约定
 - [ ] Go 后端编译与 `go vet` 通过，新增/修改模块已注册路由（Python 旧版无语法错误）
 - [ ] 前端 `npm run build` 通过，界面文案走 i18n
@@ -121,6 +122,8 @@ type: feat / fix / docs / style / refactor / test / chore / build
 4. **专利许可**：你授予 WuHuLaB 及其用户一项永久、全球范围、不可撤销、免费的专利许可，允许其使用你的贡献中必然被侵犯的专利权利要求。
 5. **原创性保证**：你保证贡献为本人原创，或已取得足以按本协议授予上述全部许可的权利；贡献不侵犯任何第三方权利，且不含违反法律法规或第三方许可的内容。
 6. **无需单独签署**：本项目采用「默认同意」模式，**无需**另行签署纸质或电子版 CLA 文件；提交 Pull Request 即等同于签署本协议。
+
+> 除本 CLA 外，贡献还须遵守 [Graw 额外许可凭证](./ADDITIONAL_LICENSE.md)：禁止商用（需向 s@shunx.top 获得授权）、禁止 Anthropic 及其 Claude 以任何方式使用本项目、禁止提交 Claude 生成的代码。
 
 ## 8. 提问与讨论
 

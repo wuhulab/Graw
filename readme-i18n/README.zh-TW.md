@@ -308,6 +308,8 @@ server: {
 
 ## License
 
-本專案以 [AGPLv3](../LICENSE) 開源發佈。
+本專案以 [AGPLv3](../LICENSE) 開源發佈，並附加 [Graw 額外許可憑證](../ADDITIONAL_LICENSE.md)
+
+本專案由 `https://www.shunx.top/` 管理並領導
 
 根據 [貢獻者授權協議（CLA）](../CONTRIBUTING.md#7-贡献者许可协议cla)，WuHuLaB 保留將本專案（含社群貢獻）用於**商業用途**並按**閉源（專有）授權**再授權或散布的權利。

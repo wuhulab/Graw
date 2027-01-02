@@ -351,6 +351,8 @@ If Graw has been helpful to you, you're welcome to buy the author a cup of coffe
 
 ## License
 
-This project is released as open source under [AGPLv3](../LICENSE).
+This project is released as open source under [AGPLv3](../LICENSE), with the [Graw Additional License Terms](../ADDITIONAL_LICENSE.md) attached.
+
+This project is managed and led by `https://www.shunx.top/`.
 
 Under the [Contributor License Agreement (CLA)](../CONTRIBUTING.md#7-贡献者许可协议cla), WuHuLaB retains the right to use this project (including community contributions) for **commercial purposes** and to relicense or distribute it under a **closed-source (proprietary) license**.

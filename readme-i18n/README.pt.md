@@ -308,6 +308,8 @@ Se o Graw for útil para você, pague um café ao autor ☕
 
 ## License
 
-Este projeto é publicado como código aberto sob a [AGPLv3](../LICENSE).
+Este projeto é publicado como código aberto sob a [AGPLv3](../LICENSE), com os [Graw Additional License Terms](../ADDITIONAL_LICENSE.md).
+
+Este projeto é gerenciado e liderado por `https://www.shunx.top/`.
 
 De acordo com o [acordo de licença do contribuidor (CLA)](../CONTRIBUTING.md#7-贡献者许可协议cla), a WuHuLaB reserva-se o direito de usar este projeto (incluindo contribuições da comunidade) para **fins comerciais** e de relicenciá-lo ou distribuí-lo sob uma **licença fechada (proprietária)**.
