@@ -997,7 +997,7 @@ VII. Autres clauses
 1. Droit de modification : la communauté Graw se réserve le droit de modifier la présente déclaration à tout moment. Les modifications importantes (portant notamment sur la responsabilité de l'utilisateur ou la protection des données) seront annoncées via le tableau d'annonces ou les notes de version du dépôt GitHub. La poursuite de l'utilisation après l'entrée en vigueur vaut acceptation de la nouvelle déclaration.
 2. Divisibilité : si une clause de la présente déclaration est jugée invalide ou inapplicable par un tribunal compétent, la validité des autres clauses n'en est pas affectée.
 3. Efficacité linguistique : la version chinoise fait foi ; les traductions ne sont fournies qu'à titre indicatif.
-4. Nous contacter : pour toute question, déposez une issue dans le dépôt GitHub de l'équipe-mère à but non lucratif ShunX ou envoyez un courriel à s@shunx.top.
+4. Nous contacter : pour toute question, déposez une issue dans le dépôt GitHub de l'équipe-mère à but non lucratif ShunX ou envoyez un courriel à s{'@'}shunx.top.
 
 Le droit d'interprétation finale de la présente déclaration appartient à la communauté Graw et à l'équipe-mère à but non lucratif ShunX.
 

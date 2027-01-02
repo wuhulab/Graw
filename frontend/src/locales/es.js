@@ -1284,7 +1284,7 @@ VII. Otras cláusulas
 1. Derecho de modificación: la comunidad Graw se reserva el derecho a modificar esta declaración en cualquier momento. Los cambios importantes (relativos, p. ej., a la responsabilidad del usuario o a la protección de la privacidad) se anunciarán mediante el panel de anuncios o las notas de versión del repositorio de GitHub. La continuación del uso de la Tienda tras la entrada en vigor de los cambios se considerará aceptación de la nueva declaración.
 2. Divisibilidad: si cualquier cláusula de esta declaración fuera declarada nula o inaplicable por un tribunal competente, ello no afectará a la validez de las demás cláusulas.
 3. Eficacia del idioma: la versión china es la autoritativa; las traducciones son solo para referencia.
-4. Contacto: si tiene alguna duda, presente un issue en el repositorio de GitHub del equipo madre sin ánimo de lucro ShunX o envíe un correo a s@shunx.top.
+4. Contacto: si tiene alguna duda, presente un issue en el repositorio de GitHub del equipo madre sin ánimo de lucro ShunX o envíe un correo a s{'@'}shunx.top.
 
 El derecho de interpretación final de esta declaración pertenece a la comunidad Graw y al equipo madre sin ánimo de lucro ShunX.
 

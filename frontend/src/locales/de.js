@@ -997,7 +997,7 @@ VII. Sonstige Bestimmungen
 1. Änderungsrecht: Die Graw-Community behält sich vor, diese Erklärung jederzeit zu ändern. Wesentliche Änderungen (z. B. zu Nutzerverantwortung oder Datenschutz) werden über das Ankündigungsfeld oder die Versionshinweise des GitHub-Repositorys bekannt gegeben. Die weitere Nutzung des Stores nach Inkrafttreten der Änderungen gilt als Zustimmung zur neuen Erklärung.
 2. Teilbarkeit: Wird eine Bestimmung dieser Erklärung von einem zuständigen Gericht für ungültig oder nicht durchsetzbar erklärt, bleibt die Gültigkeit der übrigen Bestimmungen unberührt.
 3. Geltung der Sprache: Maßgeblich ist die chinesische Fassung; Übersetzungen dienen nur zur Referenz.
-4. Kontakt: Bei Fragen reichen Sie ein Issue im GitHub-Repository des gemeinnützigen Mutterteams ShunX ein oder senden Sie eine E-Mail an s@shunx.top.
+4. Kontakt: Bei Fragen reichen Sie ein Issue im GitHub-Repository des gemeinnützigen Mutterteams ShunX ein oder senden Sie eine E-Mail an s{'@'}shunx.top.
 
 Das endgültige Auslegungsrecht dieser Erklärung liegt bei der Graw-Community und dem gemeinnützigen Mutterteam ShunX.
 

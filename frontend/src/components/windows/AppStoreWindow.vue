@@ -311,9 +311,9 @@ async function loadPlugins(refresh = false) {
     const r = await pluginApi.catalog(refresh)
     plugins.value = Array.isArray(r.plugins) ? r.plugins : []
     pluginCatalogSource.value = r.source || 'local'
-    // 社区插件源解析状态（失败不影响主目录展示）
+    // 社区插件源解析状态（失败不影响主目录展示）；catalog 刷新时已清过缓存，这里直接读结果
     try {
-      const s = await pluginApi.sources(refresh)
+      const s = await pluginApi.sources(false)
       sources.value = Array.isArray(s.sources) ? s.sources : []
     } catch (e) {
       sources.value = []

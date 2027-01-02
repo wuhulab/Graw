@@ -1038,7 +1038,7 @@ VII. Aliaj kondiĉoj
 1. Rajto ŝanĝi: la komunumo Graw rezervas la rajton modifi tiun ĉi deklaron iam ajn. Gravaj ŝanĝoj (ekz. pri uzanta respondeco aŭ privateca protekto) estos anoncitaj per la anonctabulo aŭ la versinotoj de la GitHub-ripozejo. Daŭra uzado de la Vendejo post la ekvalido de la ŝanĝoj estas konsiderata akcepto de la nova deklaro.
 2. Dividebleco: se iu kondiĉo de tiu ĉi deklaro estas deklarita nevida aŭ neefektivebla de kompetenta tribunalo, la valideco de la aliaj kondiĉoj ne estas tuŝita.
 3. Lingva efikeco: la ĉina versio estas aŭtoritata; tradukoj estas nur por referenco.
-4. Kontaktu nin: se vi havas demandojn, prezentu Issue-on en la GitHub-ripozejo de la senprofita patrina teamo ShunX aŭ sendu retpoŝton al s@shunx.top.
+4. Kontaktu nin: se vi havas demandojn, prezentu Issue-on en la GitHub-ripozejo de la senprofita patrina teamo ShunX aŭ sendu retpoŝton al s{'@'}shunx.top.
 
 La fina interpretrajto de tiu ĉi deklaro apartenas al la komunumo Graw kaj al la senprofita patrina teamo ShunX.
 

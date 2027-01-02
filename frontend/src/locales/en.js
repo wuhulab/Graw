@@ -526,7 +526,7 @@ export default {
     pluginsHint: 'FRP tunneling, VPN policy, intranet mapping and the AI assistant are now on-demand panel plugins: install one to reveal its entry on the desktop and sidebar.',
     communityTitle: 'Community Plugin Sources · GitHub',
     communityHint: 'Add plugin project repositories hosted on GitHub (with plugin.yml or index.json at the repo root) to connect the community ecosystem.',
-    communityPlaceholder: 'https://github.com/<owner>/<repo> or <owner>/<repo>',
+    communityPlaceholder: 'https://github.com/owner/repo or owner/repo',
     communityConnect: 'Connect',
     communityPluginCount: '{count} plugin(s)',
     communityDisconnect: 'Disconnect',
@@ -687,7 +687,7 @@ VII. Other Terms
 1. Right to Amend: The Graw community reserves the right to modify this statement at any time. Significant changes (such as those involving user responsibility or privacy protection) will be announced via the announcement board or Release notes of the GitHub repository. Continued use of the Store after such changes take effect is deemed acceptance of the new statement.
 2. Severability: If any provision of this statement is held by a court of competent jurisdiction to be invalid or unenforceable, the validity of the other provisions shall not be affected.
 3. Language Effectiveness: The Chinese version of this statement is authoritative; translated versions are for reference only.
-4. Contact Us: If you have any questions, please file an Issue in the GitHub repository of the ShunX public-benefit mother team, or send an email to s@shunx.top.
+4. Contact Us: If you have any questions, please file an Issue in the GitHub repository of the ShunX public-benefit mother team, or send an email to s{'@'}shunx.top.
 
 The final right of interpretation of this statement belongs to the Graw community and the ShunX public-benefit mother team.
 

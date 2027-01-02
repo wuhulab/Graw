@@ -52,6 +52,7 @@
 - **默认后端切换为 Go**：根 `Dockerfile`（docker-publish 多架构构建与 docker-compose 共用）改为「前端 Node 构建 → Go 交叉编译 → Alpine 运行时」；CI 新增 Go 编译/vet/测试 job，CodeQL 增加 Go 扫描；`start.sh` / `start.bat` 开发启动与 `graw.sh` / `graw.bat` 守护进程部署均改用 `backend-go`。Python/FastAPI 保留在 `backend/` 作为旧版实现与回归测试。
 
 ### Fixed
+- **应用商店首次打开空白（vue-i18n 编译报错）**：免责声明文案中的邮箱 `s@shunx.top` 未转义 `@`，触发 vue-i18n `Invalid linked format` 导致整个应用商店窗口渲染失败；已改为 `s{'@'}shunx.top`（全语言包同步修复），并去掉插件源输入框占位文案中的尖括号避免 HTML 警告
 - **Windows 本机终端「半天没反应」**：Go 后端此前在 Windows 上只能回退到管道模式（PowerShell `-Command -` 启动约 2 秒、无提示符也不逐键回显），现接入 ConPTY（`github.com/UserExistsError/conpty`，Win10 1809+）：本地终端有正常提示符、逐键回显、方向键 / Ctrl+C / TUI 与尺寸同步；ConPTY 不可用的旧系统回退到 `cmd.exe /Q`（立即输出提示符）
 - **右侧「工具」书签可上下拖动**：书签支持竖直拖动并做可视区限位，位置按用户名写入 `localStorage`（`graw.toolDock.bookmarkY.<用户名>`），刷新 / 重新登录后保持；默认位置为屏幕约 42% 高处（修正 `Number(null)=0` 导致书签贴到最顶部的问题）
 - **Go 后端安全加固**：
