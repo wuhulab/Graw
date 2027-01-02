@@ -4,9 +4,11 @@
 
 <h1 align="center">Graw</h1>
 
-一个基于 Web 的服务器管理面板，采用「类桌面操作系统」的交互设计（窗口、任务栏、桌面快捷方式），并内置一套经典侧边栏风格的标准面板模式。前端使用 Vue 3 + Vite，后端使用 Go（`backend-go/`）。
+## 一个基于 Web 的服务器管理面板，采用「类桌面操作系统」的交互设计（窗口、任务栏、桌面快捷方式），并内置一套经典侧边栏风格的标准面板模式。前端使用 Vue 3 + Vite，后端使用 Go（`backend-go/`）。
 
-原本Python版本快照：[https://github.com/shunianssy/Graw-Python](https://github.com/shunianssy/Graw-Python)
+### 原本Python版本快照：[shunianssy/Graw-Python](https://github.com/shunianssy/Graw-Python)
+
+### FoxCode 社区插件示范：[wuhulab/Graw-Plugin-FoxCode](https://github.com/wuhulab/Graw-Plugin-FoxCode)
 
 ### 在v1.9.0以后的版本正式迁移重构为go语言版本，python源代码文件暂时不删除，用于继续可能存在的缺失功能补丁
 
@@ -14,7 +16,7 @@
 
 ## 捐献者&赞助商
 
-Fai  [https://fai.shunx.top/](https://fai.shunx.top/)  便宜可靠，诚信的ai中转路由
+Fai  [fai.shunx.top](https://fai.shunx.top/)  便宜可靠，诚信的ai中转路由
 
 暂时没有赞助者
 
@@ -486,5 +488,7 @@ server: {
 ## License
 
 本项目以 [AGPLv3](./LICENSE) 开源发布。
+
+本项目由 [ShunX Plan Lab](https://www.shunx.top/) 管理并领导
 
 根据 [贡献者许可协议（CLA）](./CONTRIBUTING.md#7-贡献者许可协议cla)，WuHuLaB 保留将本项目（含社区贡献）用于**商业用途**并按**闭源（专有）许可**再许可或分发的权利。
